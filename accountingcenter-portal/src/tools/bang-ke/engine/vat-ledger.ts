@@ -1,0 +1,431 @@
+import { formatPeriodOfDate, isDateInPeriod, periodLabel, previousPeriodLabel } from "./period"
+import type {
+  Adjustment,
+  Cell,
+  DetailRow,
+  Direction,
+  Finding,
+  LedgerFile,
+  Period,
+  PeriodOverride,
+  ReconRow,
+  VatResult,
+} from "./types"
+import { fmtDateVN, isValidDate, roundHalfUp, str, toUTCDate } from "./utils"
+
+export function parseTaxRate(v: Cell | undefined): { label: string | number; rate: number } {
+  if (v === null || v === undefined || String(v).trim() === "") return { label: "KCT", rate: 0 }
+  if (typeof v === "number") {
+    if (v > 0 && v < 1) return { label: v, rate: v }
+    return { label: v / 100, rate: v / 100 }
+  }
+  const s = String(v).trim()
+  if (s.toUpperCase() === "KCT" || s.toUpperCase() === "KKKNT") return { label: s.toUpperCase(), rate: 0 }
+  const m = s.match(/(\d+(?:\.\d+)?)\s*%/)
+  if (m) {
+    const r = Number(m[1]) / 100
+    return { label: r, rate: r }
+  }
+  return { label: s, rate: 0 }
+}
+
+interface InvRef {
+  invKey: string
+  kyHieu: string
+  soHD: string | number
+  ngay: Date | string
+  tenDoiTac: string
+  mstDoiTac: string
+  trangThai: string
+  ngayLQ: Date | string | null
+  kyHieuLQ: string
+  soHDLQ: string
+  thongTinLQ: string
+  hdTienHang: number | null
+  hdTienThue: number | null
+  hdThanhToan: number | null
+  rows: { rawIdx: number; r: Cell[] }[]
+}
+
+function extractRelatedRef(inv: InvRef) {
+  let relDate: Date | null = isValidDate(inv.ngayLQ) ? inv.ngayLQ : null
+  const relKyHieu = inv.kyHieuLQ || ""
+  let relSoHD = inv.soHDLQ ? String(inv.soHDLQ).trim() : ""
+  if (inv.thongTinLQ) {
+    if (!relDate) {
+      const dm = inv.thongTinLQ.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{4})/)
+      if (dm) relDate = new Date(Date.UTC(Number(dm[3]), Number(dm[2]) - 1, Number(dm[1])))
+    }
+    if (!relSoHD) {
+      const sm = inv.thongTinLQ.match(/(?:số|hđ|hóa đơn)\s*[:#]?\s*(\d{1,8})/i)
+      if (sm) relSoHD = sm[1]
+    }
+  }
+  return { relDate, relKyHieu, relSoHD }
+}
+
+export interface VatOptions {
+  isCompany: boolean
+  direction: Direction
+  period?: Period
+  overrides?: Record<string, PeriodOverride>
+}
+
+interface Item {
+  rawIdx: number
+  r: Cell[]
+  tenHang: string
+  dvt: string
+  sl: number
+  donGia: number
+  tt: number
+  tsLabel: string | number
+  tsRate: number
+  hasRateCell: boolean
+  tax: number
+  notes: string[]
+}
+
+export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult {
+  const { isCompany, direction } = opts
+  const overrides = opts.overrides ?? {}
+  const period = isCompany ? opts.period : undefined
+  if (isCompany && !period) throw new Error("Chế độ Công ty cần chọn kỳ kê khai")
+  const { rawRows, headerRowIdx, mapping: m } = file
+  const val = (r: Cell[], k: string): Cell | undefined => {
+    const idx = m[k] ?? -1
+    return idx >= 0 && r[idx] !== null && r[idx] !== undefined ? r[idx] : null
+  }
+
+  const processedRawRows = rawRows.slice(headerRowIdx + 1).map((r) => (r ? [...r] : []))
+  const invoices = new Map<string, InvRef>()
+  const byNoLookup = new Map<string, InvRef[]>()
+
+  processedRawRows.forEach((r, idx) => {
+    if (!r) return
+    const kyHieu = str(val(r, "kyHieu"))
+    const soHD = val(r, "soHD")
+    if (!kyHieu && !str(soHD)) return
+    const invKey = `${kyHieu}||${soHD}`
+    if (!invoices.has(invKey)) {
+      const ngayLQRaw = val(r, "ngayLQ")
+      const soHDNorm = typeof soHD === "boolean" ? String(soHD) : (soHD ?? "")
+      const inv: InvRef = {
+        invKey, kyHieu, soHD: soHDNorm, ngay: toUTCDate(val(r, "ngay")),
+        tenDoiTac: str(val(r, "tenDoiTac")), mstDoiTac: str(val(r, "mstDoiTac")),
+        trangThai: str(val(r, "trangThai")),
+        ngayLQ: ngayLQRaw ? toUTCDate(ngayLQRaw) : null,
+        kyHieuLQ: str(val(r, "kyHieuLQ")), soHDLQ: str(val(r, "soHDLQ")), thongTinLQ: str(val(r, "thongTinLQ")),
+        hdTienHang: null, hdTienThue: null, hdThanhToan: null, rows: [],
+      }
+      invoices.set(invKey, inv)
+      const soStr = str(soHD)
+      if (soStr) {
+        if (!byNoLookup.has(soStr)) byNoLookup.set(soStr, [])
+        byNoLookup.get(soStr)!.push(inv)
+      }
+    }
+    const inv = invoices.get(invKey)!
+    if (!inv.trangThai && val(r, "trangThai")) inv.trangThai = str(val(r, "trangThai"))
+    if (!inv.thongTinLQ && val(r, "thongTinLQ")) inv.thongTinLQ = str(val(r, "thongTinLQ"))
+    const hTH = val(r, "hdTienHang"), hTT = val(r, "hdTienThue"), hPay = val(r, "hdThanhToan")
+    if (inv.hdTienHang === null && hTH !== null && hTH !== "") inv.hdTienHang = Number(hTH)
+    if (inv.hdTienThue === null && hTT !== null && hTT !== "") inv.hdTienThue = Number(hTT)
+    if (inv.hdThanhToan === null && hPay !== null && hPay !== "") inv.hdThanhToan = Number(hPay)
+    inv.rows.push({ rawIdx: idx, r })
+  })
+
+  const findInvoice = (ref: ReturnType<typeof extractRelatedRef>, self: InvRef) => {
+    let target: InvRef | null = null
+    if (ref.relKyHieu && ref.relSoHD) target = invoices.get(`${ref.relKyHieu}||${ref.relSoHD}`) ?? null
+    if (!target && ref.relSoHD && byNoLookup.has(ref.relSoHD)) {
+      const cands = byNoLookup.get(ref.relSoHD)!.filter((x) => x.invKey !== self.invKey)
+      if (cands.length === 1) target = cands[0]
+    }
+    return target
+  }
+
+  // HĐ thay thế trong file trỏ tới HĐ bị thay thế -> biết ngày thay thế
+  const reverseRelDate = new Map<string, Date>()
+  if (isCompany) {
+    for (const inv of invoices.values()) {
+      const tt = inv.trangThai.toLowerCase()
+      if (tt.includes("thay thế") && !tt.includes("bị thay thế")) {
+        const target = findInvoice(extractRelatedRef(inv), inv)
+        if (target && isValidDate(inv.ngay)) reverseRelDate.set(target.invKey, inv.ngay)
+      }
+    }
+  }
+
+  function resolvePeriodRelation(inv: InvRef, isReplaced: boolean) {
+    if (!isCompany || !period) return { relation: "same" as const, targetPeriodLabel: "", source: "HKD" }
+    const ov = overrides[inv.invKey]
+    if (ov) return { relation: ov.relation, targetPeriodLabel: ov.targetPeriodLabel || "", source: "Người dùng chọn" }
+    const ref = extractRelatedRef(inv)
+    let relDate = ref.relDate
+    let source = relDate ? "Từ cột/thông tin HĐ liên quan" : ""
+    if (!relDate && ref.relSoHD) {
+      const target = findInvoice(ref, inv)
+      if (target && isValidDate(target.ngay)) {
+        relDate = target.ngay
+        source = "Tra cứu chéo trong file"
+      }
+    }
+    if (!relDate && isReplaced && reverseRelDate.has(inv.invKey)) {
+      relDate = reverseRelDate.get(inv.invKey)!
+      source = "Tra cứu từ HĐ thay thế trong file"
+    }
+    if (relDate) {
+      const inCur = isDateInPeriod(relDate, period)
+      return {
+        relation: (inCur ? "same" : "diff") as "same" | "diff",
+        targetPeriodLabel: formatPeriodOfDate(relDate, period.type),
+        source: `${source} (${fmtDateVN(relDate)})`,
+      }
+    }
+    return { relation: "unknown" as const, targetPeriodLabel: "", source: "Chưa có thông tin ngày HĐ liên quan" }
+  }
+
+  const detailRows: DetailRow[] = []
+  const origPeriodRows: DetailRow[] = []
+  const reconRows: ReconRow[] = []
+  const findings: Finding[] = []
+  const adjustments: Adjustment[] = []
+  const sums = { rawTH: 0, rawTax: 0, outTH: 0, outTax: 0, origTH: 0, origTax: 0, hdTH: 0, hdTax: 0, hdPay: 0 }
+  const counts = { replaced: 0, replacing: 0, outOfPeriod: 0, unknownRel: 0, mismatch: 0 }
+
+  const addRaw = (inv: InvRef) => {
+    for (const { r } of inv.rows) {
+      const rawTT = val(r, "tienHang")
+      if (rawTT !== null && rawTT !== "") {
+        sums.rawTH += Number(rawTT) || 0
+        sums.rawTax += Number(val(r, "tienThue")) || 0
+      }
+    }
+  }
+  const adj = (inv: InvRef, type: string, amount: number, note: string) =>
+    adjustments.push({ invKey: inv.invKey, kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", type, amount, note })
+
+  for (const inv of invoices.values()) {
+    const ttNorm = inv.trangThai.toLowerCase()
+    const isReplaced = ttNorm.includes("bị thay thế")
+    const isReplacing = !isReplaced && ttNorm.includes("thay thế")
+    const isCancelled = ttNorm.includes("hủy") || ttNorm.includes("xóa bỏ")
+
+    let relInfo: { relation: "same" | "diff" | "unknown"; targetPeriodLabel: string; source: string } = {
+      relation: "same", targetPeriodLabel: "", source: "",
+    }
+    if (isCompany && (isReplaced || isReplacing)) {
+      relInfo = resolvePeriodRelation(inv, isReplaced)
+      if (relInfo.relation === "unknown") counts.unknownRel++
+      findings.push({
+        id: `rp:${direction}:${inv.invKey}`, kind: "replace-period",
+        severity: relInfo.relation === "unknown" ? "warn" : "info",
+        needsDecision: relInfo.relation === "unknown", direction, invKey: inv.invKey,
+        kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: isValidDate(inv.ngay) ? inv.ngay : null,
+        title: isReplaced ? "HĐ bị thay thế" : "HĐ thay thế",
+        detail: relInfo.source,
+        relation: relInfo.relation, targetPeriodLabel: relInfo.targetPeriodLabel,
+      })
+    }
+
+    // 1. Bị thay thế cùng kỳ / chưa rõ -> 0đ
+    if (isReplaced && (!isCompany || relInfo.relation !== "diff")) {
+      counts.replaced++
+      addRaw(inv)
+      const note = isCompany
+        ? relInfo.relation === "same" ? "Hóa đơn đã bị thay thế (cùng kỳ)" : "Hóa đơn đã bị thay thế (chưa rõ kỳ)"
+        : "Hóa đơn đã bị thay thế"
+      detailRows.push({
+        kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenKH: inv.tenDoiTac, mst: inv.mstDoiTac,
+        tenHang: "", dvt: "", sl: 0, donGia: 0, tt: 0, tsLabel: "", tax: 0, ghiChu: note,
+      })
+      reconRows.push({
+        kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenDoiTac: inv.tenDoiTac, trangThai: note,
+        outTH: 0, hdTH: 0, diffTH: 0, outTax: 0, hdTax: 0, diffTax: 0, outPay: 0, hdPay: 0, diffPay: 0,
+      })
+      continue
+    }
+
+    // 2. Hủy / xóa bỏ -> 0đ
+    if (isCancelled) {
+      addRaw(inv)
+      detailRows.push({
+        kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenKH: inv.tenDoiTac, mst: inv.mstDoiTac,
+        tenHang: "", dvt: "", sl: 0, donGia: 0, tt: 0, tsLabel: "", tax: 0, ghiChu: "Hóa đơn đã bị hủy",
+      })
+      reconRows.push({
+        kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenDoiTac: inv.tenDoiTac, trangThai: "Hóa đơn đã bị hủy",
+        outTH: 0, hdTH: 0, diffTH: 0, outTax: 0, hdTax: 0, diffTax: 0, outPay: 0, hdPay: 0, diffPay: 0,
+      })
+      continue
+    }
+
+    // 3. Giữ số liệu
+    const notesInv: string[] = []
+    let statusLabel = "Hóa đơn gốc"
+    let toOrigSheet = false
+
+    if (isReplaced && isCompany && relInfo.relation === "diff") {
+      counts.replaced++
+      const lbl = `Bị thay thế bởi HĐ kỳ sau${relInfo.targetPeriodLabel ? ` (${relInfo.targetPeriodLabel})` : ""}`
+      notesInv.push(lbl)
+      statusLabel = lbl
+    } else if (isReplacing) {
+      counts.replacing++
+      if (isCompany && relInfo.relation === "diff") {
+        counts.outOfPeriod++
+        toOrigSheet = true
+        notesInv.push(`HĐ thay thế khác kỳ (gốc: ${relInfo.targetPeriodLabel || "Kỳ trước"})`)
+        statusLabel = `Thay thế khác kỳ -> ${relInfo.targetPeriodLabel || "Kỳ trước"}`
+      } else {
+        notesInv.push(isCompany && relInfo.relation === "same" ? "Hóa đơn thay thế (cùng kỳ)" : "Hóa đơn thay thế")
+        statusLabel = "Hóa đơn thay thế"
+      }
+    } else if (ttNorm.includes("bị điều chỉnh")) {
+      notesInv.push("Hóa đơn bị điều chỉnh")
+      statusLabel = "Hóa đơn bị điều chỉnh"
+    } else if (ttNorm.includes("điều chỉnh")) {
+      notesInv.push("Hóa đơn điều chỉnh")
+      statusLabel = "Hóa đơn điều chỉnh"
+    }
+
+    const items: Item[] = []
+    for (const { rawIdx, r } of inv.rows) {
+      const rawTT = val(r, "tienHang"), rawTax = val(r, "tienThue")
+      const tenHang = str(val(r, "tenHang")), dvt = str(val(r, "dvt"))
+      const rawSL = val(r, "sl"), rawDG = val(r, "donGia")
+      const hasLine =
+        tenHang !== "" || (rawTT !== null && rawTT !== "") || (rawTax !== null && rawTax !== "") ||
+        (rawSL !== null && rawSL !== "") || (rawDG !== null && rawDG !== "") || inv.rows.length === 1
+      if (!hasLine) continue
+      const tt = Number(rawTT) || 0
+      const tax = Number(rawTax) || 0
+      sums.rawTH += tt
+      sums.rawTax += tax
+      const rateCell = val(r, "thueSuat")
+      const tsObj = parseTaxRate(rateCell)
+      const ckLine = Number(val(r, "ck")) || 0
+      const itemNotes = [...notesInv]
+      if (ckLine > 0) itemNotes.push("CK dòng")
+      items.push({
+        rawIdx, r, tenHang, dvt, sl: Number(rawSL) || 0, donGia: Number(rawDG) || 0, tt,
+        tsLabel: tsObj.label, tsRate: tsObj.rate, hasRateCell: rateCell !== null && rateCell !== "",
+        tax: roundHalfUp(tax), notes: itemNotes,
+      })
+    }
+
+    const isCK = (it: Item) => {
+      const up = it.tenHang.toUpperCase()
+      return up.includes("CHIẾT KHẤU") || up.includes("CKTM")
+    }
+
+    // CKTM dương -> đổi dấu âm
+    if (inv.hdTienHang !== null) {
+      const curSumTH = items.reduce((s, it) => s + it.tt, 0)
+      if (Math.abs(curSumTH - inv.hdTienHang) > 1) {
+        for (const it of items) {
+          if (isCK(it) && it.tt > 0) {
+            adj(inv, "Đổi dấu CKTM", -2 * it.tt, `${it.tenHang}: ${it.tt} → ${-it.tt}`)
+            it.tt = -it.tt
+            if (it.tax > 0) it.tax = -it.tax
+            it.notes.push("CKTM (đã đổi dấu âm)")
+            if ((m.tienHang ?? -1) >= 0) it.r[m.tienHang] = it.tt
+            if ((m.tienThue ?? -1) >= 0) it.r[m.tienThue] = it.tax
+          }
+        }
+      }
+    }
+
+    // Thuế CKTM thiếu + bù làm tròn ±5đ
+    if (inv.hdTienThue !== null) {
+      let curSumTax = items.reduce((s, it) => s + it.tax, 0)
+      const taxDiff = curSumTax - inv.hdTienThue
+      if (taxDiff > 1) {
+        for (const it of items) {
+          if (isCK(it) && it.tt < 0 && it.tax === 0) {
+            const implied = Math.round((taxDiff / Math.abs(it.tt)) * 100) / 100
+            if (implied > 0 && implied <= 0.15) {
+              it.tsRate = implied
+              it.tsLabel = implied
+              it.tax = -roundHalfUp(Math.abs(it.tt) * implied)
+              it.notes.push(`Gán thuế CKTM ${(implied * 100).toFixed(0)}%`)
+              adj(inv, "Gán thuế CKTM", it.tax, `${it.tenHang}: thuế suất ${(implied * 100).toFixed(0)}% → ${it.tax}`)
+              if ((m.thueSuat ?? -1) >= 0) it.r[m.thueSuat] = `${(implied * 100).toFixed(0)}%`
+              if ((m.tienThue ?? -1) >= 0) it.r[m.tienThue] = it.tax
+            }
+          }
+        }
+      }
+      curSumTax = items.reduce((s, it) => s + it.tax, 0)
+      const remTax = roundHalfUp(inv.hdTienThue - curSumTax)
+      if (remTax !== 0 && Math.abs(remTax) <= 5 && items.length > 0) {
+        let maxIdx = 0
+        for (let k = 1; k < items.length; k++) if (Math.abs(items[k].tax) > Math.abs(items[maxIdx].tax)) maxIdx = k
+        items[maxIdx].tax += remTax
+        items[maxIdx].notes.push(`Bù làm tròn thuế (${remTax > 0 ? "+" : ""}${remTax}đ)`)
+        adj(inv, "Bù làm tròn thuế", remTax, `${items[maxIdx].tenHang || "Dòng " + (maxIdx + 1)}: ${remTax > 0 ? "+" : ""}${remTax}đ`)
+        if ((m.tienThue ?? -1) >= 0) items[maxIdx].r[m.tienThue] = items[maxIdx].tax
+      }
+    }
+
+    // Kiểm tra thuế suất × tiền hàng ≈ tiền thuế (chỉ cảnh báo, không tự sửa)
+    for (const it of items) {
+      if (!it.hasRateCell || isCK(it) || it.tt === 0) continue
+      const expected = roundHalfUp(it.tt * it.tsRate)
+      if (Math.abs(it.tax - expected) > 1) {
+        findings.push({
+          id: `tr:${direction}:${inv.invKey}:${it.rawIdx}`, kind: "tax-rate", severity: "warn", needsDecision: false,
+          direction, invKey: inv.invKey, kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: isValidDate(inv.ngay) ? inv.ngay : null,
+          title: "Thuế ≠ thuế suất × tiền hàng",
+          detail: `${it.tenHang || "(dòng)"}: tiền hàng ${it.tt.toLocaleString()} × ${typeof it.tsLabel === "number" ? it.tsLabel * 100 + "%" : it.tsLabel} = ${expected.toLocaleString()}, file ghi ${it.tax.toLocaleString()}`,
+        })
+      }
+    }
+
+    let invOutTH = 0, invOutTax = 0
+    for (const it of items) {
+      invOutTH += it.tt
+      invOutTax += it.tax
+      const row: DetailRow = {
+        kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenKH: inv.tenDoiTac, mst: inv.mstDoiTac,
+        tenHang: it.tenHang, dvt: it.dvt, sl: it.sl, donGia: it.donGia, tt: it.tt, tsLabel: it.tsLabel, tax: it.tax,
+        ghiChu: it.notes.join(" | "),
+        origPeriod: relInfo.targetPeriodLabel || "Kỳ trước",
+      }
+      if (toOrigSheet) origPeriodRows.push(row)
+      else detailRows.push(row)
+    }
+    if (toOrigSheet) { sums.origTH += invOutTH; sums.origTax += invOutTax }
+    else { sums.outTH += invOutTH; sums.outTax += invOutTax }
+
+    const hTH = inv.hdTienHang ?? invOutTH
+    const hTax = inv.hdTienThue ?? invOutTax
+    const hPay = inv.hdThanhToan ?? hTH + hTax
+    sums.hdTH += hTH; sums.hdTax += hTax; sums.hdPay += hPay
+
+    const rec: ReconRow = {
+      kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenDoiTac: inv.tenDoiTac, trangThai: statusLabel,
+      outTH: invOutTH, hdTH: hTH, diffTH: invOutTH - hTH,
+      outTax: invOutTax, hdTax: hTax, diffTax: invOutTax - hTax,
+      outPay: invOutTH + invOutTax, hdPay: hPay, diffPay: invOutTH + invOutTax - hPay,
+    }
+    reconRows.push(rec)
+    if (rec.diffPay !== 0 || rec.diffTH !== 0 || rec.diffTax !== 0) {
+      counts.mismatch++
+      findings.push({
+        id: `mm:${direction}:${inv.invKey}`, kind: "mismatch", severity: "error", needsDecision: false,
+        direction, invKey: inv.invKey, kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: isValidDate(inv.ngay) ? inv.ngay : null,
+        title: "Lệch tiền so với header sau cân chỉnh",
+        detail: `Lệch hàng ${rec.diffTH.toLocaleString()} | thuế ${rec.diffTax.toLocaleString()} | thanh toán ${rec.diffPay.toLocaleString()}`,
+      })
+    }
+  }
+
+  return {
+    direction, isCompany, periodLabel: period ? periodLabel(period) : "HKD",
+    detailRows, origPeriodRows, reconRows, processedRawRows, sums, counts, findings, adjustments,
+  }
+}
+
+export { previousPeriodLabel }

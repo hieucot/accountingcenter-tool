@@ -1,0 +1,1539 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tool Xử Lý Bảng Kê Hóa Đơn (HKD & Công Ty)</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <style>
+    :root {
+      --bg: #f3f6fa;
+      --card: #ffffff;
+      --primary: #1f4e78;
+      --primary-hover: #163a59;
+      --accent: #0f766e;
+      --border: #dce3ec;
+      --text: #1e293b;
+      --muted: #64748b;
+      --ok-bg: #ecfdf5;
+      --ok-text: #065f46;
+      --warn-bg: #fffbeb;
+      --warn-text: #92400e;
+      --err-bg: #fef2f2;
+      --err-text: #991b1b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 1100px; margin: 28px auto; padding: 0 16px; }
+    .header-card {
+      background: linear-gradient(135deg, #1f4e78, #276396);
+      color: #fff;
+      border-radius: 12px;
+      padding: 20px 26px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 12px rgba(31, 78, 120, 0.15);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    .header-card h1 { margin: 0 0 4px; font-size: 21px; }
+    .header-card p { margin: 0; opacity: 0.9; font-size: 13.5px; }
+    .mode-switch {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.15);
+      padding: 4px;
+      border-radius: 10px;
+      gap: 4px;
+    }
+    .mode-btn {
+      border: none;
+      background: transparent;
+      color: #e2e8f0;
+      padding: 8px 16px;
+      border-radius: 7px;
+      font-weight: 600;
+      font-size: 13.5px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .mode-btn.active {
+      background: #fff;
+      color: var(--primary);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+    }
+    .period-bar {
+      background: #eef5fc;
+      border: 1px solid #bfdbfe;
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      display: none;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .period-bar.show { display: flex; }
+    .period-bar label { font-size: 13px; font-weight: 600; color: var(--primary); }
+    .period-bar select, .period-bar input[type="number"] {
+      padding: 6px 10px;
+      border: 1px solid #93c5fd;
+      border-radius: 6px;
+      font-size: 13px;
+      background: #fff;
+    }
+    .period-hint { font-size: 12.5px; color: var(--muted); margin-left: auto; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tab-btn {
+      padding: 10px 22px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 22px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+      margin-bottom: 18px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    @media (max-width: 760px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+    .dropzone {
+      border: 2px dashed #b8c7d9;
+      border-radius: 10px;
+      padding: 18px;
+      text-align: center;
+      background: #fafcff;
+      cursor: pointer;
+      display: block;
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .dropzone:hover, .dropzone.dragover { border-color: var(--primary); background: #eef5fc; }
+    .dropzone input { display: none; }
+    .dz-title { font-weight: 600; font-size: 15px; margin-bottom: 4px; }
+    .dz-hint { font-size: 13px; color: var(--muted); }
+    .dz-file { margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--accent); word-break: break-all; }
+    .field-group { margin-top: 12px; }
+    .field-group label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    .field-group input[type="text"], .field-group select {
+      width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px;
+    }
+    details.mapper-box {
+      margin-top: 16px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      background: #fafbfd;
+    }
+    details.mapper-box summary {
+      cursor: pointer; font-weight: 600; font-size: 14px; color: var(--primary);
+    }
+    .mapper-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .mapper-item label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 3px; }
+    .mapper-item select { width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
+    .mapper-item.missing label { color: var(--err-text); }
+    .mapper-item.missing select { border-color: #fca5a5; background: #fff5f5; }
+    .actions { display: flex; gap: 12px; margin-top: 18px; flex-wrap: wrap; }
+    button.action-btn {
+      border: none; border-radius: 8px; padding: 11px 20px; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    button.action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-success { background: var(--accent); color: #fff; }
+    .btn-success:hover:not(:disabled) { background: #0d5c56; }
+    .btn-warn { background: #d97706; color: #fff; }
+    .btn-warn:hover:not(:disabled) { background: #b45309; }
+    .status { margin-top: 14px; padding: 10px 14px; border-radius: 8px; font-size: 14px; display: none; }
+    .status.ok { display: block; background: var(--ok-bg); color: var(--ok-text); }
+    .status.warn { display: block; background: var(--warn-bg); color: var(--warn-text); }
+    .status.err { display: block; background: var(--err-bg); color: var(--err-text); }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; margin-top: 12px; }
+    .stat-box { border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; background: #fcfdff; }
+    .stat-label { font-size: 12px; color: var(--muted); }
+    .stat-val { font-size: 18px; font-weight: 700; margin-top: 2px; color: var(--primary); }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; }
+    th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; }
+    th { background: #f1f5f9; font-weight: 600; }
+    td.num, th.num { text-align: right; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+    }
+    .badge-ok { background: var(--ok-bg); color: var(--ok-text); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn-text); }
+    .badge-info { background: #eff6ff; color: #1d4ed8; }
+    .rep-box {
+      margin-top: 16px;
+      border: 1px solid #fcd34d;
+      background: #fffbeb;
+      border-radius: 10px;
+      padding: 14px 16px;
+      display: none;
+    }
+    .rep-box.show { display: block; }
+    .rep-box h4 { margin: 0 0 6px; color: #92400e; font-size: 14.5px; }
+    .rep-box p { margin: 0 0 8px; font-size: 13px; color: #78350f; }
+    .rep-box table { background: #fff; margin-top: 8px; }
+    .rep-box select, .rep-box input {
+      padding: 4px 7px; border: 1px solid var(--border); border-radius: 5px; font-size: 12.5px;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header-card">
+    <div>
+      <h1>Tool Xử Lý Bảng Kê Hóa Đơn (HKD & Công Ty)</h1>
+      <p>Chạy 100% offline trên trình duyệt — tự động dò cột theo tiêu đề, hỗ trợ cả Hộ Kinh Doanh và Công ty (GTGT).</p>
+    </div>
+    <div class="mode-switch" role="group" aria-label="Chọn loại hình">
+      <button class="mode-btn active" data-mode="hkd">Hộ Kinh Doanh (HKD)</button>
+      <button class="mode-btn" data-mode="company">Công Ty (Doanh nghiệp)</button>
+    </div>
+  </div>
+
+  <!-- Thanh chọn Kỳ kê khai (chỉ hiện ở chế độ Công ty) -->
+  <div class="period-bar" id="period-bar">
+    <label>Kỳ kê khai đang xử lý:</label>
+    <select id="cfg-period-type">
+      <option value="quarter" selected>Theo Quý</option>
+      <option value="month">Theo Tháng</option>
+    </select>
+    <select id="cfg-period-num"></select>
+    <label>Năm:</label>
+    <input type="number" id="cfg-period-year" min="2020" max="2099" style="width:82px;" />
+    <span class="period-hint" id="period-hint">Dùng để kiểm tra hóa đơn Thay thế / Bị thay thế cùng kỳ hay khác kỳ.</span>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="sales" id="tab-btn-sales">1. Bảng kê Bán ra (HKD)</button>
+    <button class="tab-btn" data-tab="purchase" id="tab-btn-purch">2. Bảng kê Mua vào (HKD)</button>
+  </div>
+
+  <!-- ==================== TAB 1: BÁN RA ==================== -->
+  <div id="panel-sales" class="tab-panel active">
+    <div class="card">
+      <div id="sales-hkd-top" class="grid-2">
+        <label class="dropzone" id="dz-sales">
+          <input type="file" id="file-sales" accept=".xlsx,.xls" />
+          <div class="dz-title" id="dz-sales-title">1. Chọn / Kéo thả File Bán ra gốc (.xlsx)</div>
+          <div class="dz-hint">Hỗ trợ mọi thứ tự cột miễn có dòng tiêu đề</div>
+          <div class="dz-file" id="name-sales">Chưa chọn file</div>
+        </label>
+        <label class="dropzone" id="dz-masp">
+          <input type="file" id="file-masp" accept=".xlsx,.xls" />
+          <div class="dz-title">2. Chọn / Kéo thả File Danh mục SP (MASP.xlsx)</div>
+          <div class="dz-hint">Tùy chọn — đọc tỷ lệ thuế (1% TM, 3% SX, 5% DV, 2%...)</div>
+          <div class="dz-file" id="name-masp">Chưa chọn (sẽ dùng quy tắc fallback bên dưới)</div>
+        </label>
+      </div>
+
+      <div id="sales-hkd-cfg" class="grid-3" style="margin-top:10px;">
+        <div class="field-group">
+          <label>Tiền tố Mã hàng Tự sản xuất (SX - 3%)</label>
+          <input type="text" id="cfg-sx-prefix" value="BB,BK,CF,COM,PHT,SP" />
+        </div>
+        <div class="field-group">
+          <label>Từ khóa Cho thuê / BĐS (BDS)</label>
+          <input type="text" id="cfg-bds-kw" value="cho thuê mặt bằng,cho thuê tài sản" />
+        </div>
+        <div class="field-group">
+          <label>Ngành mặc định nếu không khớp</label>
+          <select id="cfg-default-cat">
+            <option value="TM" selected>TM (Thương mại - 1%)</option>
+            <option value="SX">SX (Sản xuất / Dịch vụ ăn uống - 3%)</option>
+            <option value="DV">DV (Dịch vụ - 5%)</option>
+          </select>
+        </div>
+      </div>
+
+      <details class="mapper-box" id="sales-mapper-box">
+        <summary id="sales-mapper-summary">Kiểm tra & Chỉnh sửa Ánh xạ Cột (Tự động nhận diện khi chọn file)</summary>
+        <div class="mapper-grid" id="sales-mapper-grid"></div>
+      </details>
+
+      <div class="actions">
+        <button class="action-btn btn-primary" id="btn-sales-proc" disabled>Xử lý Bán ra</button>
+        <button class="action-btn btn-success" id="btn-sales-down" disabled>Tải về file Bán ra (.xlsx)</button>
+      </div>
+      <div id="sales-status" class="status"></div>
+    </div>
+
+    <div class="card" id="sales-result" style="display:none;">
+      <h3 style="margin:0 0 8px;color:var(--primary);">Kết quả đối chiếu Bán ra</h3>
+      <div class="stats-grid" id="sales-stats"></div>
+      <table id="sales-hkd-table">
+        <thead>
+          <tr>
+            <th>Mã ngành</th><th>Nhóm ngành nghề</th><th class="num">Số dòng</th>
+            <th class="num">Doanh thu (Thành tiền)</th><th class="num">Tỷ lệ thuế</th><th class="num">Thuế dự kiến</th>
+          </tr>
+        </thead>
+        <tbody id="sales-tbody"></tbody>
+      </table>
+      <div class="rep-box" id="sales-rep-box"></div>
+    </div>
+  </div>
+
+  <!-- ==================== TAB 2: MUA VÀO ==================== -->
+  <div id="panel-purchase" class="tab-panel">
+    <div class="card">
+      <label class="dropzone" id="dz-purch">
+        <input type="file" id="file-purch" accept=".xlsx,.xls" />
+        <div class="dz-title">Chọn / Kéo thả File Hóa đơn Mua vào gốc (.xlsx)</div>
+        <div class="dz-hint">File xuất từ eTax / phần mềm hóa đơn (tự động tìm cột, không cần đúng thứ tự)</div>
+        <div class="dz-file" id="name-purch">Chưa chọn file</div>
+      </label>
+
+      <details class="mapper-box" id="purch-mapper-box">
+        <summary id="purch-mapper-summary">Kiểm tra & Chỉnh sửa Ánh xạ Cột (Tự động nhận diện khi chọn file)</summary>
+        <div class="mapper-grid" id="purch-mapper-grid"></div>
+      </details>
+
+      <div class="actions">
+        <button class="action-btn btn-primary" id="btn-purch-proc" disabled>Xử lý Mua vào</button>
+        <button class="action-btn btn-success" id="btn-purch-down" disabled>Tải về file Mua vào (.xlsx)</button>
+      </div>
+      <div id="purch-status" class="status"></div>
+    </div>
+
+    <div class="card" id="purch-result" style="display:none;">
+      <h3 style="margin:0 0 8px;color:var(--primary);">Kết quả đối chiếu Mua vào</h3>
+      <div class="stats-grid" id="purch-stats"></div>
+      <div class="rep-box" id="purch-rep-box"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== SHARED UTILITIES ====================
+const norm = s => String(s || '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+const roundHalfUp = n => n >= 0 ? Math.round(n) : -Math.round(Math.abs(n));
+const fmtMoney = n => Math.round(n).toLocaleString('en-US');
+
+let currentMode = 'hkd'; // 'hkd' | 'company'
+
+function excelSerialToUTCDate(v) {
+  if (v instanceof Date && !isNaN(v.getTime())) return v;
+  if (typeof v === 'number' && !isNaN(v)) return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000);
+  if (typeof v === 'string') {
+    const t = v.trim();
+    const m = t.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+    if (m) return new Date(Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])));
+    const iso = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (iso) return new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])));
+  }
+  return v || '';
+}
+
+function fmtDateVN(d) {
+  if (!(d instanceof Date) || isNaN(d.getTime())) return '';
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const yyyy = d.getUTCFullYear();
+  return `${dd}/${mm}/${yyyy}`;
+}
+
+function setupDropzone(dzId, inputEl, nameId, onFile) {
+  const dz = document.getElementById(dzId);
+  const nameEl = document.getElementById(nameId);
+  inputEl.addEventListener('change', e => { const f = e.target.files[0]; if (f) { nameEl.textContent = f.name; onFile(f); } });
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('dragover');
+    const f = e.dataTransfer.files[0]; if (f) { nameEl.textContent = f.name; onFile(f); }
+  });
+}
+
+function setStatus(id, msg, type = 'ok') {
+  const el = document.getElementById(id);
+  el.className = 'status ' + type;
+  el.textContent = msg;
+}
+
+function detectHeaderAndMap(rawRows, schema) {
+  let headerRowIdx = 0;
+  let bestScore = -1;
+  const allAliases = schema.flatMap(f => f.aliases.map(norm));
+  for (let i = 0; i < Math.min(15, rawRows.length); i++) {
+    const r = (rawRows[i] || []).map(norm);
+    const score = r.filter(c => c && allAliases.includes(c)).length;
+    if (score > bestScore) { bestScore = score; headerRowIdx = i; }
+  }
+  const hdr = (rawRows[headerRowIdx] || []).map(v => String(v || '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim());
+  const hdrNorm = hdr.map(norm);
+
+  const mapping = {};
+  for (const field of schema) {
+    let found = -1;
+    for (const al of field.aliases) {
+      const idx = hdrNorm.indexOf(norm(al));
+      if (idx >= 0) { found = idx; break; }
+    }
+    if (found < 0 && field.partial) {
+      found = hdrNorm.findIndex(h => field.aliases.some(al => h.includes(norm(al))));
+    }
+    mapping[field.key] = found;
+  }
+  return { headerRowIdx, hdr, mapping };
+}
+
+function renderMapperUI(gridId, boxId, summaryId, schema, hdr, mapping) {
+  const grid = document.getElementById(gridId);
+  grid.innerHTML = '';
+  let missingReq = 0;
+  for (const f of schema) {
+    const val = mapping[f.key];
+    const isMiss = f.required && val < 0;
+    if (isMiss) missingReq++;
+    const div = document.createElement('div');
+    div.className = 'mapper-item' + (isMiss ? ' missing' : '');
+    const opts = ['<option value="-1">-- Không có / Bỏ qua --</option>']
+      .concat(hdr.map((h, i) => `<option value="${i}" ${i === val ? 'selected' : ''}>[${i + 1}] ${h || '(Cột trống)'}</option>`));
+    div.innerHTML = `<label>${f.label}${f.required ? ' *' : ''}</label><select data-key="${f.key}">${opts.join('')}</select>`;
+    div.querySelector('select').addEventListener('change', e => { mapping[f.key] = Number(e.target.value); });
+    grid.appendChild(div);
+  }
+  const box = document.getElementById(boxId);
+  const sum = document.getElementById(summaryId);
+  if (missingReq > 0) {
+    box.open = true;
+    sum.textContent = `Cảnh báo: Thiếu ${missingReq} cột bắt buộc — vui lòng chọn lại bên dưới`;
+  } else {
+    sum.textContent = `Đã tự nhận diện đầy đủ cột (${hdr.length} cột trong file) — bấm để xem/chỉnh`;
+  }
+}
+
+// ==================== PERIOD MANAGEMENT (COMPANY MODE) ====================
+function populatePeriodNumSelect(type, selectedNum) {
+  const sel = document.getElementById('cfg-period-num');
+  sel.innerHTML = '';
+  const max = type === 'quarter' ? 4 : 12;
+  const prefix = type === 'quarter' ? 'Quý ' : 'Tháng ';
+  for (let i = 1; i <= max; i++) {
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = prefix + i;
+    if (i === Number(selectedNum)) opt.selected = true;
+    sel.appendChild(opt);
+  }
+}
+
+(function initPeriodDefaults() {
+  const now = new Date();
+  const curQ = Math.floor(now.getMonth() / 3) + 1;
+  document.getElementById('cfg-period-year').value = now.getFullYear();
+  populatePeriodNumSelect('quarter', curQ);
+  document.getElementById('cfg-period-type').addEventListener('change', e => {
+    const t = e.target.value;
+    populatePeriodNumSelect(t, t === 'quarter' ? 1 : 1);
+  });
+})();
+
+function getPeriodConfig() {
+  const type = document.getElementById('cfg-period-type').value;
+  const num = Number(document.getElementById('cfg-period-num').value) || 1;
+  const year = Number(document.getElementById('cfg-period-year').value) || new Date().getFullYear();
+  const startMonth = type === 'quarter' ? (num - 1) * 3 : num - 1;
+  const endMonth = type === 'quarter' ? startMonth + 2 : startMonth;
+  const startDate = new Date(Date.UTC(year, startMonth, 1));
+  const endDate = new Date(Date.UTC(year, endMonth + 1, 0, 23, 59, 59));
+  const label = type === 'quarter' ? `Quý ${num}/${year}` : `Tháng ${String(num).padStart(2, '0')}/${year}`;
+  return { type, num, year, startDate, endDate, label };
+}
+
+function isDateInPeriod(d, period) {
+  if (!(d instanceof Date) || isNaN(d.getTime())) return null;
+  return d.getTime() >= period.startDate.getTime() && d.getTime() <= period.endDate.getTime();
+}
+
+function formatPeriodOfDate(d, periodType) {
+  if (!(d instanceof Date) || isNaN(d.getTime())) return '';
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth() + 1;
+  if (periodType === 'quarter') return `Quý ${Math.floor((m - 1) / 3) + 1}/${y}`;
+  return `Tháng ${String(m).padStart(2, '0')}/${y}`;
+}
+
+function suggestPeriodFromData(filename, rawRows, headerRowIdx, ngayIdx) {
+  // 1. Check filename ddMMyyyy-ddMMyyyy
+  const fm = filename.match(/(\d{2})(\d{2})(\d{4})\s*[-_]\s*(\d{2})(\d{2})(\d{4})/);
+  if (fm) {
+    const m1 = Number(fm[2]), y1 = Number(fm[3]), m2 = Number(fm[5]), y2 = Number(fm[6]);
+    if (y1 === y2 && m1 >= 1 && m2 <= 12) {
+      if (m2 - m1 === 2 && (m1 - 1) % 3 === 0) {
+        setPeriodUI('quarter', Math.floor((m1 - 1) / 3) + 1, y1, `Tự nhận diện từ tên file: Quý ${Math.floor((m1 - 1) / 3) + 1}/${y1}`);
+        return;
+      }
+      if (m1 === m2) {
+        setPeriodUI('month', m1, y1, `Tự nhận diện từ tên file: Tháng ${String(m1).padStart(2, '0')}/${y1}`);
+        return;
+      }
+    }
+  }
+  // 2. Fallback: majority month/quarter in invoice dates
+  if (ngayIdx >= 0) {
+    const counts = new Map();
+    for (let i = headerRowIdx + 1; i < rawRows.length; i++) {
+      const r = rawRows[i];
+      if (!r || r[ngayIdx] === null || r[ngayIdx] === undefined) continue;
+      const d = excelSerialToUTCDate(r[ngayIdx]);
+      if (d instanceof Date && !isNaN(d.getTime())) {
+        const key = `${d.getUTCFullYear()}-${d.getUTCMonth() + 1}`;
+        counts.set(key, (counts.get(key) || 0) + 1);
+      }
+    }
+    if (counts.size > 0) {
+      let bestKey = '', bestCnt = -1;
+      for (const [k, c] of counts.entries()) { if (c > bestCnt) { bestCnt = c; bestKey = k; } }
+      const [y, m] = bestKey.split('-').map(Number);
+      const curType = document.getElementById('cfg-period-type').value;
+      if (curType === 'quarter') {
+        const q = Math.floor((m - 1) / 3) + 1;
+        setPeriodUI('quarter', q, y, `Gợi ý theo dữ liệu hóa đơn: Quý ${q}/${y}`);
+      } else {
+        setPeriodUI('month', m, y, `Gợi ý theo dữ liệu hóa đơn: Tháng ${String(m).padStart(2, '0')}/${y}`);
+      }
+    }
+  }
+}
+
+function setPeriodUI(type, num, year, hintText) {
+  document.getElementById('cfg-period-type').value = type;
+  populatePeriodNumSelect(type, num);
+  document.getElementById('cfg-period-year').value = year;
+  if (hintText) document.getElementById('period-hint').textContent = hintText;
+}
+
+// ==================== MODE & TAB SWITCHING ====================
+function applyModeUI() {
+  const isComp = currentMode === 'company';
+  document.getElementById('period-bar').classList.toggle('show', isComp);
+  document.getElementById('tab-btn-sales').textContent = isComp ? '1. Bảng kê Bán ra (Công ty)' : '1. Bảng kê Bán ra (HKD)';
+  document.getElementById('tab-btn-purch').textContent = isComp ? '2. Bảng kê Mua vào (Công ty)' : '2. Bảng kê Mua vào (HKD)';
+
+  // Sales HKD-only UI
+  document.getElementById('dz-masp').style.display = isComp ? 'none' : 'block';
+  document.getElementById('sales-hkd-top').className = isComp ? '' : 'grid-2';
+  document.getElementById('dz-sales-title').textContent = isComp
+    ? 'Chọn / Kéo thả File Hóa đơn Bán ra gốc (.xlsx)'
+    : '1. Chọn / Kéo thả File Bán ra gốc (.xlsx)';
+  document.getElementById('sales-hkd-cfg').style.display = isComp ? 'none' : 'grid';
+  document.getElementById('sales-hkd-table').style.display = isComp ? 'none' : 'table';
+
+  // Re-map loaded sales file if mode changed
+  if (salesState.rawRows) {
+    const schema = isComp ? VAT_SALES_SCHEMA : SALES_HKD_SCHEMA;
+    const info = detectHeaderAndMap(salesState.rawRows, schema);
+    salesState.headerRowIdx = info.headerRowIdx;
+    salesState.hdr = info.hdr;
+    salesState.mapping = info.mapping;
+    renderMapperUI('sales-mapper-grid', 'sales-mapper-box', 'sales-mapper-summary', schema, info.hdr, info.mapping);
+    document.getElementById('btn-sales-down').disabled = true;
+    document.getElementById('sales-result').style.display = 'none';
+    if (isComp) suggestPeriodFromData(salesState.fileName, salesState.rawRows, info.headerRowIdx, info.mapping.ngay);
+  }
+  if (purchState.rawRows) {
+    document.getElementById('btn-purch-down').disabled = true;
+    document.getElementById('purch-result').style.display = 'none';
+    if (isComp) suggestPeriodFromData(purchState.fileName, purchState.rawRows, purchState.headerRowIdx, purchState.mapping.ngay);
+  }
+}
+
+document.querySelectorAll('.mode-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentMode = btn.dataset.mode;
+    applyModeUI();
+  });
+});
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+// ==================== SCHEMAS ====================
+const SALES_HKD_SCHEMA = [
+  { key: 'kyHieu', label: 'Ký hiệu', required: true, aliases: ['Ký hiệu', 'Ký hiệu hóa đơn', 'Ký hiệu HĐ'] },
+  { key: 'maHD', label: 'Mã hóa đơn', required: false, aliases: ['Mã hóa đơn', 'Mã HĐ'] },
+  { key: 'soHD', label: 'Số hóa đơn', required: true, aliases: ['Số hóa đơn', 'Số HĐ'] },
+  { key: 'ngay', label: 'Ngày hóa đơn', required: true, aliases: ['Ngày hóa đơn', 'Ngày lập hóa đơn', 'Ngày HĐ'] },
+  { key: 'tinhChat', label: 'Tính chất hóa đơn', required: false, aliases: ['Tính chất hóa đơn', 'Trạng thái hóa đơn', 'Tính chất'] },
+  { key: 'trangThaiCQT', label: 'Trạng thái gửi CQT', required: false, aliases: ['Trạng thái gửi CQT', 'Trạng thái CQT'] },
+  { key: 'mst', label: 'Mã số thuế', required: false, aliases: ['Mã số thuế', 'MST', 'MST người mua'] },
+  { key: 'tenKH', label: 'Tên khách hàng', required: false, aliases: ['Tên khách hàng', 'Tên đơn vị', 'Tên người mua'] },
+  { key: 'hoTen', label: 'Họ tên người mua', required: false, aliases: ['Họ tên người mua', 'Người mua hàng'] },
+  { key: 'maHang', label: 'Mã hàng', required: false, aliases: ['Mã hàng', 'Mã HHDV', 'Mã sản phẩm'] },
+  { key: 'tenHang', label: 'Tên hàng', required: true, aliases: ['Tên hàng', 'Tên hàng hóa, dịch vụ', 'Tên sản phẩm'] },
+  { key: 'dvt', label: 'Đơn vị tính', required: false, aliases: ['Đơn vị tính', 'ĐVT'] },
+  { key: 'sl', label: 'Số lượng', required: true, aliases: ['Số lượng', 'SL'] },
+  { key: 'donGia', label: 'Đơn giá', required: true, aliases: ['Đơn giá'] },
+  { key: 'thanhTien', label: 'Thành tiền', required: true, aliases: ['Thành tiền', 'Thành tiền chưa thuế'] },
+  { key: 'tiLeCK', label: 'Tỉ lệ chiết khấu', required: false, aliases: ['Tỉ lệ chiết khấu', 'Tỷ lệ chiết khấu', '% CK'] },
+  { key: 'tienCK', label: 'Tiền chiết khấu', required: false, aliases: ['Tiền chiết khấu', 'Chiết khấu'] },
+];
+
+const VAT_COMMON_TAIL = [
+  { key: 'tenHang', label: 'Tên hàng hóa, dịch vụ', required: true, aliases: ['Tên hàng hóa, dịch vụ', 'Tên hàng', 'Diễn giải', 'Tên sản phẩm'] },
+  { key: 'dvt', label: 'Đơn vị tính', required: false, aliases: ['Đơn vị tính', 'ĐVT'] },
+  { key: 'sl', label: 'Số lượng', required: false, aliases: ['Số lượng', 'SL'] },
+  { key: 'donGia', label: 'Đơn giá', required: false, aliases: ['Đơn giá'] },
+  { key: 'ck', label: 'Chiết khấu (dòng)', required: false, aliases: ['Chiết khấu', 'Tiền chiết khấu'] },
+  { key: 'thueSuat', label: 'Thuế suất', required: false, aliases: ['Thuế suất', 'TS GTGT', 'Thuế suất GTGT'] },
+  { key: 'tienHang', label: 'Thành tiền chưa thuế', required: true, aliases: ['Thành tiền chưa thuế', 'Thành tiền'] },
+  { key: 'tienThue', label: 'Tiền thuế', required: false, aliases: ['Tiền thuế', 'Tiền thuế GTGT', 'Thuế GTGT'] },
+  { key: 'hdTienHang', label: 'Tổng tiền chưa thuế (Header)', required: false, aliases: ['Tổng tiền chưa thuế'] },
+  { key: 'hdTienThue', label: 'Tổng tiền thuế (Header)', required: false, aliases: ['Tổng tiền thuế'] },
+  { key: 'hdThanhToan', label: 'Tổng tiền thanh toán (Header)', required: false, aliases: ['Tổng tiền thanh toán'] },
+  { key: 'trangThai', label: 'Trạng thái hóa đơn', required: false, aliases: ['Trạng thái hóa đơn', 'Tính chất hóa đơn', 'Tính chất'] },
+  { key: 'ngayLQ', label: 'Ngày HĐ bị thay thế / liên quan', required: false, partial: true, aliases: ['Ngày hóa đơn bị thay thế', 'Ngày HĐ bị thay thế', 'Ngày hóa đơn gốc', 'Ngày HĐ liên quan'] },
+  { key: 'kyHieuLQ', label: 'Ký hiệu HĐ liên quan', required: false, partial: true, aliases: ['Ký hiệu hóa đơn bị thay thế', 'Ký hiệu HĐ bị thay thế', 'Ký hiệu HĐ liên quan'] },
+  { key: 'soHDLQ', label: 'Số HĐ bị thay thế / liên quan', required: false, partial: true, aliases: ['Số hóa đơn bị thay thế', 'Số HĐ bị thay thế', 'Số hóa đơn gốc', 'Số HĐ liên quan'] },
+  { key: 'thongTinLQ', label: 'Thông tin HĐ liên quan / Ghi chú gốc', required: false, partial: true, aliases: ['Thông tin hóa đơn liên quan', 'Hóa đơn liên quan', 'Ghi chú'] },
+];
+
+const VAT_PURCH_SCHEMA = [
+  { key: 'kyHieu', label: 'Ký hiệu hóa đơn', required: true, aliases: ['Ký hiệu hóa đơn', 'Ký hiệu', 'Ký hiệu HĐ'] },
+  { key: 'soHD', label: 'Số hóa đơn', required: true, aliases: ['Số hóa đơn', 'Số HĐ'] },
+  { key: 'ngay', label: 'Ngày lập hóa đơn', required: true, aliases: ['Ngày lập hóa đơn', 'Ngày hóa đơn', 'Ngày HĐ'] },
+  { key: 'tenDoiTac', label: 'Tên người bán', required: true, aliases: ['Tên người bán', 'Tên nhà cung cấp', 'Người bán'] },
+  { key: 'mstDoiTac', label: 'MST người bán', required: true, aliases: ['MST người bán', 'Mã số thuế người bán', 'MST'] },
+  ...VAT_COMMON_TAIL,
+];
+
+const VAT_SALES_SCHEMA = [
+  { key: 'kyHieu', label: 'Ký hiệu hóa đơn', required: true, aliases: ['Ký hiệu hóa đơn', 'Ký hiệu', 'Ký hiệu HĐ'] },
+  { key: 'soHD', label: 'Số hóa đơn', required: true, aliases: ['Số hóa đơn', 'Số HĐ'] },
+  { key: 'ngay', label: 'Ngày lập hóa đơn', required: true, aliases: ['Ngày lập hóa đơn', 'Ngày hóa đơn', 'Ngày HĐ'] },
+  { key: 'tenDoiTac', label: 'Tên khách hàng / người mua', required: true, aliases: ['Tên khách hàng', 'Tên người mua', 'Tên đơn vị', 'Họ tên người mua'] },
+  { key: 'mstDoiTac', label: 'MST người mua', required: false, aliases: ['Mã số thuế', 'MST người mua', 'MST'] },
+  ...VAT_COMMON_TAIL,
+];
+
+const salesState = { rawRows: null, headerRowIdx: 0, hdr: [], mapping: {}, fileName: '', outBuf: null, outName: 'Bang_ke_chi_tiet_ban_ra.xlsx', overrides: new Map() };
+const purchState = { rawRows: null, headerRowIdx: 0, hdr: [], mapping: {}, fileName: '', outBuf: null, outName: 'Bang_ke_chi_tiet_mua_vao.xlsx', overrides: new Map() };
+let maspFile = null;
+
+setupDropzone('dz-sales', document.getElementById('file-sales'), 'name-sales', async f => {
+  setStatus('sales-status', 'Đang đọc cấu trúc file bán ra...', 'warn');
+  const buf = await f.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array' });
+  const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null });
+  const schema = currentMode === 'company' ? VAT_SALES_SCHEMA : SALES_HKD_SCHEMA;
+  const info = detectHeaderAndMap(rawRows, schema);
+  Object.assign(salesState, { rawRows, ...info, fileName: f.name, overrides: new Map() });
+  renderMapperUI('sales-mapper-grid', 'sales-mapper-box', 'sales-mapper-summary', schema, info.hdr, info.mapping);
+  const m = f.name.match(/(\d{10,14})/);
+  salesState.outName = (m ? m[1] + '_' : '') + 'Bang_ke_chi_tiet_ban_ra.xlsx';
+  if (currentMode === 'company') suggestPeriodFromData(f.name, rawRows, info.headerRowIdx, info.mapping.ngay);
+  document.getElementById('btn-sales-proc').disabled = false;
+  document.getElementById('btn-sales-down').disabled = true;
+  setStatus('sales-status', `Đã nạp file (${(rawRows.length - info.headerRowIdx - 1).toLocaleString()} dòng). Bấm "Xử lý Bán ra" để chạy.`, 'ok');
+});
+
+setupDropzone('dz-masp', document.getElementById('file-masp'), 'name-masp', f => { maspFile = f; });
+
+setupDropzone('dz-purch', document.getElementById('file-purch'), 'name-purch', async f => {
+  setStatus('purch-status', 'Đang đọc cấu trúc file mua vào...', 'warn');
+  const buf = await f.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array' });
+  const rawRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null });
+  const info = detectHeaderAndMap(rawRows, VAT_PURCH_SCHEMA);
+  Object.assign(purchState, { rawRows, ...info, fileName: f.name, overrides: new Map() });
+  renderMapperUI('purch-mapper-grid', 'purch-mapper-box', 'purch-mapper-summary', VAT_PURCH_SCHEMA, info.hdr, info.mapping);
+  const m = f.name.match(/(\d{10,14})/);
+  purchState.outName = (m ? m[1] + '_' : '') + 'Bang_ke_chi_tiet_mua_vao.xlsx';
+  if (currentMode === 'company') suggestPeriodFromData(f.name, rawRows, info.headerRowIdx, info.mapping.ngay);
+  document.getElementById('btn-purch-proc').disabled = false;
+  document.getElementById('btn-purch-down').disabled = true;
+  setStatus('purch-status', `Đã nạp file (${(rawRows.length - info.headerRowIdx - 1).toLocaleString()} dòng). Bấm "Xử lý Mua vào" để chạy.`, 'ok');
+});
+
+// ==================== HKD SALES PROCESSOR ====================
+function parseMaspBuffer(buf) {
+  const byCode = new Map(), byName = new Map(), rateMeta = new Map();
+  if (!buf) return { byCode, byName, rateMeta };
+  const wbM = XLSX.read(buf, { type: 'array' });
+  const rowsM = XLSX.utils.sheet_to_json(wbM.Sheets[wbM.SheetNames[0]], { header: 1, defval: null });
+  if (rowsM.length < 2) return { byCode, byName, rateMeta };
+  const hdr = rowsM[0].map(norm);
+  const cMa = hdr.findIndex(h => h === 'mã hàng') >= 0 ? hdr.findIndex(h => h === 'mã hàng') : 2;
+  const cBc = hdr.findIndex(h => h === 'mã vạch') >= 0 ? hdr.findIndex(h => h === 'mã vạch') : 3;
+  const cTen = hdr.findIndex(h => h === 'tên hàng') >= 0 ? hdr.findIndex(h => h === 'tên hàng') : 4;
+  const cTax = hdr.findIndex(h => h.includes('tỷ lệ') || h.includes('tỉ lệ') || h.includes('thuế')) >= 0
+    ? hdr.findIndex(h => h.includes('tỷ lệ') || h.includes('tỉ lệ') || h.includes('thuế')) : 5;
+  const cCodeCat = hdr.findIndex(h => h.includes('mã ngành'));
+
+  for (let i = 1; i < rowsM.length; i++) {
+    const r = rowsM[i]; if (!r) continue;
+    const ma = r[cMa] ? String(r[cMa]).trim() : '';
+    const bc = r[cBc] ? String(r[cBc]).trim() : '';
+    const ten = r[cTen] ? String(r[cTen]).trim() : '';
+    const tax = r[cTax] ? String(r[cTax]).trim() : '';
+    let cat = cCodeCat >= 0 && r[cCodeCat] ? String(r[cCodeCat]).trim().toUpperCase() : '';
+    if (!cat) {
+      if (tax.includes('1%')) { cat = 'TM'; rateMeta.set('TM', 0.01); }
+      else if (tax.includes('3%')) { cat = 'SX'; rateMeta.set('SX', 0.03); }
+      else if (tax.includes('5%')) { cat = 'DV'; rateMeta.set('DV', 0.05); }
+      else if (tax.includes('2%')) { cat = 'KHAC2'; rateMeta.set('KHAC2', 0.02); }
+      else if (tax) cat = tax.toUpperCase();
+    }
+    if (!cat) continue;
+    if (ma) byCode.set(ma.toUpperCase(), cat);
+    if (bc) byCode.set(bc.toUpperCase(), cat);
+    if (ten) byName.set(ten.toUpperCase(), cat);
+  }
+  return { byCode, byName, rateMeta };
+}
+
+async function processHkdSales() {
+  const maspBuf = maspFile ? await maspFile.arrayBuffer() : null;
+  const masp = parseMaspBuffer(maspBuf);
+  const sxPrefixes = document.getElementById('cfg-sx-prefix').value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+  const bdsKws = document.getElementById('cfg-bds-kw').value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+  const defaultCat = document.getElementById('cfg-default-cat').value;
+
+  const classify = (maHang, tenHang) => {
+    const ma = (maHang || '').trim().toUpperCase();
+    const ten = (tenHang || '').trim().toUpperCase();
+    if (bdsKws.some(kw => ten.includes(kw))) return { maNganh: 'BDS', source: 'Quy tắc BĐS' };
+    if (ma && masp.byCode.has(ma)) return { maNganh: masp.byCode.get(ma), source: 'MASP.xlsx (Mã hàng)' };
+    if (ten && masp.byName.has(ten)) return { maNganh: masp.byName.get(ten), source: 'MASP.xlsx (Tên hàng)' };
+    if (ma === 'BK038' || ten.includes('RON BIỂN')) return { maNganh: 'TM', source: 'Ngoài MASP (tự phân loại)' };
+    if (sxPrefixes.some(p => ma.startsWith(p))) return { maNganh: 'SX', source: 'Ngoài MASP (tự phân loại)' };
+    return { maNganh: defaultCat, source: 'Ngoài MASP (mặc định)' };
+  };
+
+  const { rawRows, headerRowIdx, mapping: m } = salesState;
+  const val = (r, k) => (m[k] >= 0 && r[m[k]] !== null && r[m[k]] !== undefined) ? r[m[k]] : null;
+
+  const invoices = new Map();
+  const productStats = new Map();
+  for (let i = headerRowIdx + 1; i < rawRows.length; i++) {
+    const r = rawRows[i];
+    if (!r || (val(r, 'kyHieu') === null && val(r, 'soHD') === null && val(r, 'tenHang') === null)) continue;
+
+    const kyHieu = String(val(r, 'kyHieu') || '').trim();
+    const maHD = String(val(r, 'maHD') || '').trim();
+    const soHDRaw = val(r, 'soHD');
+    const soHD = soHDRaw !== null && soHDRaw !== '' ? soHDRaw : 0;
+    const invKey = (soHD === 0 || soHD === '0') ? `${kyHieu}||${maHD || i}||0` : `${kyHieu}||${soHD}`;
+
+    const ngay = excelSerialToUTCDate(val(r, 'ngay'));
+    const tinhChat = String(val(r, 'tinhChat') || 'Hóa đơn gốc').trim();
+    const trangThaiCQT = String(val(r, 'trangThaiCQT') || '').trim();
+    const mst = String(val(r, 'mst') || '').trim();
+    const khachHang = String(val(r, 'tenKH') || '').trim() || String(val(r, 'hoTen') || '').trim();
+    const maHang = String(val(r, 'maHang') || '').trim();
+    const tenHang = String(val(r, 'tenHang') || '').trim();
+    const dvt = String(val(r, 'dvt') || '').trim();
+    const sl = Number(val(r, 'sl')) || 0;
+    const donGia = Number(val(r, 'donGia')) || 0;
+    const thanhTien = Number(val(r, 'thanhTien')) || 0;
+    const tiLeCK = Number(val(r, 'tiLeCK')) || 0;
+    const tienCK = Number(val(r, 'tienCK')) || 0;
+
+    if (!invoices.has(invKey)) {
+      invoices.set(invKey, { kyHieu, maHD, soHD, ngay, tinhChat, trangThaiCQT, khachHang, mst, rawTotal: 0, items: [] });
+    }
+    const inv = invoices.get(invKey);
+    inv.rawTotal += thanhTien;
+    inv.items.push({ maHang, tenHang, dvt, sl, donGia, thanhTien, tiLeCK, tienCK });
+  }
+
+  const detailRows = [], reconRows = [];
+  let replacedCount = 0, replacingCount = 0, draftCount = 0, ckLineCount = 0;
+
+  for (const inv of invoices.values()) {
+    const notesBase = [];
+    if (inv.trangThaiCQT === 'Đang phát hành' || inv.soHD === 0 || inv.soHD === '0') { notesBase.push('Đang phát hành'); draftCount++; }
+    if (inv.tinhChat === 'Hóa đơn bị thay thế') {
+      replacedCount++;
+      detailRows.push({
+        kyHieu: inv.kyHieu, soHD: inv.soHD, ngay: inv.ngay, khachHang: inv.khachHang, mst: inv.mst,
+        tenHang: '', dvt: '', sl: 0, donGia: 0, thanhTien: 0, isFormulaDonGia: false, maNganh: '', useLookup: false,
+        ghiChu: ['Hóa đơn đã bị thay thế', ...notesBase].join(' | '),
+      });
+      reconRows.push({ kyHieu: inv.kyHieu, soHD: inv.soHD, ngay: inv.ngay, tinhChat: inv.tinhChat, rawTotal: inv.rawTotal, outTotal: 0, diff: -inv.rawTotal, status: inv.rawTotal === 0 ? 'Đã thay thế (0đ - Khớp)' : 'Đã thay thế -> 0đ' });
+      continue;
+    }
+    if (inv.tinhChat === 'Hóa đơn thay thế') { notesBase.push('Hóa đơn thay thế'); replacingCount++; }
+    else if (inv.tinhChat === 'Hóa đơn điều chỉnh') notesBase.push('Hóa đơn điều chỉnh');
+
+    const ckItems = inv.items.filter(it => it.maHang.toUpperCase() === 'CK');
+    const normalItems = inv.items.filter(it => it.maHang.toUpperCase() !== 'CK');
+    const totalCK = ckItems.reduce((s, it) => s + it.thanhTien, 0);
+    let allocations = normalItems.map(() => 0);
+    if (totalCK !== 0 && normalItems.length > 0) {
+      const sumTT = normalItems.reduce((s, it) => s + it.thanhTien, 0);
+      if (sumTT !== 0) {
+        allocations = normalItems.map(it => roundHalfUp(totalCK * (it.thanhTien / sumTT)));
+        const rem = totalCK - allocations.reduce((s, a) => s + a, 0);
+        if (rem !== 0) {
+          let maxIdx = 0;
+          for (let k = 1; k < normalItems.length; k++) if (Math.abs(normalItems[k].thanhTien) > Math.abs(normalItems[maxIdx].thanhTien)) maxIdx = k;
+          allocations[maxIdx] += rem;
+        }
+      }
+    }
+
+    let invOutTotal = 0;
+    for (let idx = 0; idx < normalItems.length; idx++) {
+      const it = normalItems[idx];
+      const alloc = allocations[idx];
+      const finalTT = roundHalfUp(it.thanhTien + alloc);
+      invOutTotal += finalTT;
+      const lineNotes = [...notesBase];
+      let isFormulaDonGia = false, donGiaVal = it.donGia;
+      if (it.tienCK !== 0 || it.tiLeCK !== 0 || alloc !== 0) {
+        isFormulaDonGia = true; donGiaVal = it.sl !== 0 ? finalTT / it.sl : 0; lineNotes.push('CK'); ckLineCount++;
+      }
+      const cls = classify(it.maHang, it.tenHang);
+      if (it.tenHang) {
+        if (!productStats.has(it.tenHang)) productStats.set(it.tenHang, { tenHang: it.tenHang, maHangRef: it.maHang, count: 0, revenue: 0, maNganh: cls.maNganh, source: cls.source });
+        const ps = productStats.get(it.tenHang); ps.count++; ps.revenue += finalTT;
+        if (it.maHang && !ps.maHangRef.includes(it.maHang)) ps.maHangRef += `, ${it.maHang}`;
+      }
+      detailRows.push({
+        kyHieu: inv.kyHieu, soHD: inv.soHD, ngay: inv.ngay, khachHang: inv.khachHang, mst: inv.mst,
+        tenHang: it.tenHang, dvt: it.dvt, sl: it.sl, donGia: donGiaVal, thanhTien: finalTT,
+        isFormulaDonGia, maNganh: cls.maNganh, useLookup: Boolean(it.tenHang), ghiChu: lineNotes.join(' | '),
+      });
+    }
+    const diff = invOutTotal - inv.rawTotal;
+    reconRows.push({ kyHieu: inv.kyHieu, soHD: inv.soHD, ngay: inv.ngay, tinhChat: inv.tinhChat, rawTotal: inv.rawTotal, outTotal: invOutTotal, diff, status: diff === 0 ? 'Khớp 100%' : 'Lệch' });
+  }
+
+  const wbOut = new ExcelJS.Workbook();
+  const headerFill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E78' } };
+  const headerFont = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+  const baseFont = { name: 'Calibri', size: 11 };
+  const boldFont = { name: 'Calibri', size: 11, bold: true };
+  const borderThin = { top: { style: 'thin', color: { argb: 'FFD9D9D9' } }, left: { style: 'thin', color: { argb: 'FFD9D9D9' } }, bottom: { style: 'thin', color: { argb: 'FFD9D9D9' } }, right: { style: 'thin', color: { argb: 'FFD9D9D9' } } };
+
+  const wsDetail = wbOut.addWorksheet('Chi tiết', { views: [{ state: 'frozen', ySplit: 1 }] });
+  const hRow1 = wsDetail.addRow(['Ký hiệu', 'Số hóa đơn', 'Ngày hóa đơn', 'Tên khách hàng', 'Mã số thuế', 'Tên hàng', 'Đơn vị tính', 'Số lượng', 'Đơn giá', 'Thành tiền', 'Mã ngành nghề', 'Ghi chú']);
+  hRow1.eachCell(c => { c.fill = headerFill; c.font = headerFont; c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }; c.border = borderThin; });
+  hRow1.height = 24;
+
+  const prodLastRow = productStats.size + 1;
+  for (let i = 0; i < detailRows.length; i++) {
+    const d = detailRows[i], rIdx = i + 2;
+    const dg = d.isFormulaDonGia && d.sl !== 0 ? { formula: `J${rIdx}/H${rIdx}`, result: d.donGia } : d.donGia;
+    const mn = d.useLookup ? { formula: `INDEX('Danh mục ngành nghề'!$E$2:$E$${prodLastRow},MATCH(F${rIdx},'Danh mục ngành nghề'!$A$2:$A$${prodLastRow},0))`, result: d.maNganh } : '';
+    const row = wsDetail.addRow([d.kyHieu, d.soHD, d.ngay, d.khachHang, d.mst, d.tenHang, d.dvt, d.sl, dg, d.thanhTien, mn, d.ghiChu]);
+    row.font = baseFont;
+    row.getCell(3).numFmt = 'dd/mm/yyyy'; row.getCell(8).numFmt = '#,##0.##'; row.getCell(9).numFmt = '#,##0.##'; row.getCell(10).numFmt = '#,##0';
+    row.getCell(11).alignment = { horizontal: 'center' };
+  }
+  wsDetail.autoFilter = { from: 'A1', to: `L${detailRows.length + 1}` };
+  wsDetail.columns = [{ width: 11 }, { width: 12 }, { width: 13 }, { width: 28 }, { width: 14 }, { width: 40 }, { width: 12 }, { width: 11 }, { width: 14 }, { width: 16 }, { width: 14 }, { width: 28 }];
+  const detailLastRow = detailRows.length + 1;
+
+  const usedCats = [...new Set([...productStats.values()].map(p => p.maNganh))].filter(Boolean);
+  const catInfo = { TM: { name: 'Thương mại (phân phối, bán lẻ hàng hóa)', rate: 0.01 }, SX: { name: 'Sản xuất, chế biến, ăn uống tự làm', rate: 0.03 }, DV: { name: 'Dịch vụ', rate: 0.05 }, BDS: { name: 'Cho thuê mặt bằng / tài sản', rate: null } };
+
+  const wsSummary = wbOut.addWorksheet('Tổng hợp ngành nghề');
+  wsSummary.addRow(['BẢNG TỔNG HỢP DOANH THU & THUẾ HKD THEO NGÀNH NGHỀ']).font = { name: 'Calibri', size: 14, bold: true };
+  wsSummary.addRow([]);
+  const sumHeader = wsSummary.addRow(['Mã ngành nghề', 'Tên nhóm ngành nghề', 'Số dòng hàng', 'Doanh thu (Thành tiền)', 'Tỷ lệ thuế (%)', 'Tiền thuế dự kiến', 'Ghi chú']);
+  sumHeader.eachCell(c => { c.fill = headerFill; c.font = headerFont; c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }; c.border = borderThin; });
+  sumHeader.height = 24;
+
+  usedCats.forEach((code, idx) => {
+    const rIdx = 4 + idx;
+    const meta = catInfo[code] || { name: `Nhóm ngành ${code}`, rate: masp.rateMeta.get(code) ?? null };
+    const row = wsSummary.addRow([
+      code, meta.name,
+      { formula: `COUNTIF('Chi tiết'!$K$2:$K$${detailLastRow},A${rIdx})` },
+      { formula: `SUMIF('Chi tiết'!$K$2:$K$${detailLastRow},A${rIdx},'Chi tiết'!$J$2:$J$${detailLastRow})` },
+      meta.rate !== null ? meta.rate : '',
+      meta.rate !== null ? { formula: `D${rIdx}*E${rIdx}` } : { formula: `IF(ISNUMBER(E${rIdx}),D${rIdx}*E${rIdx},0)` },
+      meta.rate !== null ? '' : 'Kiểm tra và điền tỷ lệ thuế nếu cần',
+    ]);
+    row.font = baseFont; row.eachCell(c => { c.border = borderThin; });
+    row.getCell(1).alignment = { horizontal: 'center' }; row.getCell(3).numFmt = '#,##0'; row.getCell(4).numFmt = '#,##0'; row.getCell(5).numFmt = '0.0%'; row.getCell(6).numFmt = '#,##0';
+  });
+  const sumEndRow = 3 + usedCats.length;
+  const totRow = wsSummary.addRow([
+    'TỔNG', 'Tổng cộng trên sheet Chi tiết',
+    { formula: `SUM(C4:C${sumEndRow})` }, { formula: `SUM(D4:D${sumEndRow})` }, '', { formula: `SUM(F4:F${sumEndRow})` },
+    { formula: `IF(D${sumEndRow + 1}=SUM('Chi tiết'!$J$2:$J$${detailLastRow}),"Khớp 100% với sheet Chi tiết","Kiểm tra lại mã ngành trống/sai")` },
+  ]);
+  totRow.font = boldFont; totRow.eachCell(c => { c.border = borderThin; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF2F2F2' } }; });
+  totRow.getCell(3).numFmt = '#,##0'; totRow.getCell(4).numFmt = '#,##0'; totRow.getCell(6).numFmt = '#,##0';
+  wsSummary.columns = [{ width: 15 }, { width: 42 }, { width: 14 }, { width: 22 }, { width: 15 }, { width: 18 }, { width: 42 }];
+
+  const wsCat = wbOut.addWorksheet('Danh mục ngành nghề', { views: [{ state: 'frozen', ySplit: 1 }] });
+  const catHeader = wsCat.addRow(['Tên hàng', 'Mã hàng tham khảo', 'Số dòng phát sinh', 'Doanh thu sau CK', 'Mã ngành nghề', 'Nguồn đối chiếu']);
+  catHeader.eachCell(c => { c.fill = headerFill; c.font = headerFont; c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }; c.border = borderThin; });
+  catHeader.height = 24;
+  const sortedProds = [...productStats.values()].sort((a, b) => b.revenue - a.revenue);
+  for (const p of sortedProds) {
+    const row = wsCat.addRow([p.tenHang, p.maHangRef, p.count, p.revenue, p.maNganh, p.source]);
+    row.font = baseFont; row.eachCell(c => { c.border = borderThin; });
+    row.getCell(3).numFmt = '#,##0'; row.getCell(4).numFmt = '#,##0'; row.getCell(5).alignment = { horizontal: 'center' };
+  }
+  wsCat.autoFilter = { from: 'A1', to: `F${sortedProds.length + 1}` };
+  wsCat.columns = [{ width: 46 }, { width: 22 }, { width: 18 }, { width: 20 }, { width: 16 }, { width: 26 }];
+
+  const wsRecon = wbOut.addWorksheet('Đối chiếu lệch', { views: [{ state: 'frozen', ySplit: 3 }] });
+  const reconTotRow = wsRecon.addRow([
+    'TỔNG ĐỐI CHIẾU', `${reconRows.length} hóa đơn`, '', '',
+    { formula: `SUM(E4:E${reconRows.length + 3})` }, { formula: `SUM('Chi tiết'!$J$2:$J$${detailLastRow})` },
+    { formula: 'F1-E1' }, { formula: 'IF(G1=0,"Khớp 100%","Lệch")' },
+  ]);
+  reconTotRow.font = boldFont; reconTotRow.getCell(5).numFmt = '#,##0'; reconTotRow.getCell(6).numFmt = '#,##0'; reconTotRow.getCell(7).numFmt = '#,##0';
+  wsRecon.addRow([]);
+  const recHeader = wsRecon.addRow(['Ký hiệu', 'Số hóa đơn', 'Ngày hóa đơn', 'Tính chất hóa đơn', 'Thành tiền gốc', 'Thành tiền Chi tiết', 'Chênh lệch', 'Trạng thái']);
+  recHeader.eachCell(c => { c.fill = headerFill; c.font = headerFont; c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }; c.border = borderThin; });
+  recHeader.height = 24;
+  for (const r of reconRows) {
+    const row = wsRecon.addRow([r.kyHieu, r.soHD, r.ngay, r.tinhChat, r.rawTotal, r.outTotal, r.diff, r.status]);
+    row.font = baseFont; row.getCell(3).numFmt = 'dd/mm/yyyy'; row.getCell(5).numFmt = '#,##0'; row.getCell(6).numFmt = '#,##0'; row.getCell(7).numFmt = '#,##0';
+  }
+  wsRecon.autoFilter = { from: 'A3', to: `H${reconRows.length + 3}` };
+  wsRecon.columns = [{ width: 12 }, { width: 13 }, { width: 14 }, { width: 22 }, { width: 18 }, { width: 18 }, { width: 14 }, { width: 26 }];
+
+  salesState.outBuf = await wbOut.xlsx.writeBuffer();
+
+  const mismatches = reconRows.filter(r => r.diff !== 0).length;
+  const sumCat = new Map();
+  for (const d of detailRows) {
+    if (!d.maNganh) continue;
+    if (!sumCat.has(d.maNganh)) sumCat.set(d.maNganh, { count: 0, rev: 0 });
+    const s = sumCat.get(d.maNganh); s.count++; s.rev += d.thanhTien;
+  }
+  const totalOut = detailRows.reduce((s, d) => s + d.thanhTien, 0);
+  document.getElementById('sales-stats').innerHTML = `
+    <div class="stat-box"><div class="stat-label">Tổng hóa đơn</div><div class="stat-val">${reconRows.length.toLocaleString()}</div></div>
+    <div class="stat-box"><div class="stat-label">Số dòng Chi tiết</div><div class="stat-val">${detailRows.length.toLocaleString()}</div></div>
+    <div class="stat-box"><div class="stat-label">Tổng doanh thu</div><div class="stat-val">${fmtMoney(totalOut)} đ</div></div>
+    <div class="stat-box"><div class="stat-label">HĐ lệch tiền</div><div class="stat-val">${mismatches}</div></div>`;
+  let tbodyHtml = '';
+  for (const [code, s] of sumCat.entries()) {
+    const meta = catInfo[code] || { name: `Nhóm ngành ${code}`, rate: masp.rateMeta.get(code) ?? null };
+    tbodyHtml += `<tr><td><b>${code}</b></td><td>${meta.name}</td><td class="num">${s.count.toLocaleString()}</td><td class="num">${fmtMoney(s.rev)}</td><td class="num">${meta.rate !== null ? (meta.rate * 100).toFixed(1) + '%' : '-'}</td><td class="num">${meta.rate !== null ? fmtMoney(s.rev * meta.rate) : '-'}</td></tr>`;
+  }
+  tbodyHtml += `<tr style="background:#f8fafc;font-weight:700;"><td>TỔNG</td><td>Bị thay thế: ${replacedCount} | Thay thế: ${replacingCount} | Đang PH: ${draftCount} | CK: ${ckLineCount}</td><td class="num">${detailRows.length.toLocaleString()}</td><td class="num">${fmtMoney(totalOut)}</td><td></td><td></td></tr>`;
+  document.getElementById('sales-tbody').innerHTML = tbodyHtml;
+  document.getElementById('sales-rep-box').classList.remove('show');
+  document.getElementById('sales-result').style.display = 'block';
+  document.getElementById('btn-sales-down').disabled = false;
+  setStatus('sales-status', `Xử lý Bán ra HKD hoàn tất! ${reconRows.length.toLocaleString()} hóa đơn, ${mismatches} lệch.`, 'ok');
+}
+
+// ==================== UNIFIED VAT PROCESSOR (COMPANY SALES/PURCH + HKD PURCH) ====================
+function parseTaxRate(v) {
+  if (v === null || v === undefined || String(v).trim() === '') return { label: 'KCT', rate: 0 };
+  if (typeof v === 'number') {
+    if (v > 0 && v < 1) return { label: v, rate: v };
+    return { label: v / 100, rate: v / 100 };
+  }
+  const s = String(v).trim();
+  if (s.toUpperCase() === 'KCT' || s.toUpperCase() === 'KKKNT') return { label: s.toUpperCase(), rate: 0 };
+  const m = s.match(/(\d+(?:\.\d+)?)\s*%/);
+  if (m) { const r = Number(m[1]) / 100; return { label: r, rate: r }; }
+  return { label: s, rate: 0 };
+}
+
+function extractRelatedRef(inv) {
+  let relDate = inv.ngayLQ instanceof Date && !isNaN(inv.ngayLQ.getTime()) ? inv.ngayLQ : null;
+  let relKyHieu = inv.kyHieuLQ || '';
+  let relSoHD = inv.soHDLQ ? String(inv.soHDLQ).trim() : '';
+
+  if (inv.thongTinLQ) {
+    if (!relDate) {
+      const dm = inv.thongTinLQ.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+      if (dm) relDate = new Date(Date.UTC(Number(dm[3]), Number(dm[2]) - 1, Number(dm[1])));
+    }
+    if (!relSoHD) {
+      const sm = inv.thongTinLQ.match(/(?:số|hđ|hóa đơn)\s*[:#]?\s*(\d{1,8})/i);
+      if (sm) relSoHD = sm[1];
+    }
+  }
+  return { relDate, relKyHieu, relSoHD };
+}
+
+async function processVatLedger(state, opts) {
+  const { isCompany, direction, statusElId, statsElId, resultElId, repBoxId, downBtnId, rerunFn } = opts;
+  const { rawRows, headerRowIdx, mapping: m, hdr, overrides } = state;
+  const val = (r, k) => (m[k] >= 0 && r[m[k]] !== null && r[m[k]] !== undefined) ? r[m[k]] : null;
+  const period = isCompany ? getPeriodConfig() : null;
+
+  const processedRawRows = rawRows.slice(headerRowIdx + 1).map(r => r ? [...r] : []);
+  const invoices = new Map();
+  const byNoLookup = new Map();
+
+  for (let idx = 0; idx < processedRawRows.length; idx++) {
+    const r = processedRawRows[idx];
+    if (!r || (val(r, 'kyHieu') === null && val(r, 'soHD') === null && val(r, 'tenHang') === null)) continue;
+    const kyHieu = String(val(r, 'kyHieu') || '').trim();
+    const soHD = val(r, 'soHD');
+    const invKey = `${kyHieu}||${soHD}`;
+    if (!invoices.has(invKey)) {
+      const ngayLQRaw = val(r, 'ngayLQ');
+      invoices.set(invKey, {
+        invKey, kyHieu, soHD, ngay: excelSerialToUTCDate(val(r, 'ngay')),
+        tenDoiTac: String(val(r, 'tenDoiTac') || '').trim(),
+        mstDoiTac: String(val(r, 'mstDoiTac') || '').trim(),
+        trangThai: String(val(r, 'trangThai') || '').trim(),
+        ngayLQ: ngayLQRaw ? excelSerialToUTCDate(ngayLQRaw) : null,
+        kyHieuLQ: String(val(r, 'kyHieuLQ') || '').trim(),
+        soHDLQ: String(val(r, 'soHDLQ') || '').trim(),
+        thongTinLQ: String(val(r, 'thongTinLQ') || '').trim(),
+        hdTienHang: null, hdTienThue: null, hdThanhToan: null,
+        rows: [],
+      });
+      const soStr = String(soHD || '').trim();
+      if (soStr) {
+        if (!byNoLookup.has(soStr)) byNoLookup.set(soStr, []);
+        byNoLookup.get(soStr).push(invoices.get(invKey));
+      }
+    }
+    const inv = invoices.get(invKey);
+    if (!inv.trangThai && val(r, 'trangThai')) inv.trangThai = String(val(r, 'trangThai')).trim();
+    if (!inv.thongTinLQ && val(r, 'thongTinLQ')) inv.thongTinLQ = String(val(r, 'thongTinLQ')).trim();
+    const hTH = val(r, 'hdTienHang'), hTT = val(r, 'hdTienThue'), hPay = val(r, 'hdThanhToan');
+    if (inv.hdTienHang === null && hTH !== null && hTH !== '') inv.hdTienHang = Number(hTH);
+    if (inv.hdTienThue === null && hTT !== null && hTT !== '') inv.hdTienThue = Number(hTT);
+    if (inv.hdThanhToan === null && hPay !== null && hPay !== '') inv.hdThanhToan = Number(hPay);
+    inv.rows.push({ rawIdx: idx, r });
+  }
+
+  // Build reverse link map: if a replacing invoice references a replaced invoice in same file
+  const reverseRelDateMap = new Map();
+  if (isCompany) {
+    for (const inv of invoices.values()) {
+      const ttNorm = inv.trangThai.toLowerCase();
+      if (ttNorm.includes('thay thế') && !ttNorm.includes('bị thay thế')) {
+        const ref = extractRelatedRef(inv);
+        let targetInv = null;
+        if (ref.relKyHieu && ref.relSoHD) targetInv = invoices.get(`${ref.relKyHieu}||${ref.relSoHD}`);
+        if (!targetInv && ref.relSoHD && byNoLookup.has(ref.relSoHD)) {
+          const cands = byNoLookup.get(ref.relSoHD).filter(x => x.invKey !== inv.invKey);
+          if (cands.length === 1) targetInv = cands[0];
+        }
+        if (targetInv && inv.ngay instanceof Date && !isNaN(inv.ngay.getTime())) {
+          reverseRelDateMap.set(targetInv.invKey, inv.ngay);
+        }
+      }
+    }
+  }
+
+  // Resolve period relation for Thay thế / Bị thay thế in Company mode
+  const repReviewItems = [];
+  function resolvePeriodRelation(inv, isReplaced) {
+    if (!isCompany) return { relation: 'same', targetPeriodLabel: '', source: 'HKD' };
+    if (overrides.has(inv.invKey)) {
+      const ov = overrides.get(inv.invKey);
+      return { relation: ov.relation, targetPeriodLabel: ov.targetPeriodLabel || '', source: 'Người dùng chọn' };
+    }
+    const ref = extractRelatedRef(inv);
+    let relDate = ref.relDate;
+    let source = relDate ? 'Từ cột/thông tin HĐ liên quan' : '';
+
+    if (!relDate && ref.relSoHD) {
+      let targetInv = ref.relKyHieu ? invoices.get(`${ref.relKyHieu}||${ref.relSoHD}`) : null;
+      if (!targetInv && byNoLookup.has(ref.relSoHD)) {
+        const cands = byNoLookup.get(ref.relSoHD).filter(x => x.invKey !== inv.invKey);
+        if (cands.length === 1) targetInv = cands[0];
+      }
+      if (targetInv && targetInv.ngay instanceof Date && !isNaN(targetInv.ngay.getTime())) {
+        relDate = targetInv.ngay;
+        source = 'Tra cứu chéo trong file';
+      }
+    }
+    if (!relDate && isReplaced && reverseRelDateMap.has(inv.invKey)) {
+      relDate = reverseRelDateMap.get(inv.invKey);
+      source = 'Tra cứu từ HĐ thay thế trong file';
+    }
+
+    // Also check if invoice's own date is outside current period (for replacing invoice)
+    if (relDate) {
+      const inCur = isDateInPeriod(relDate, period);
+      const targetPeriodLabel = formatPeriodOfDate(relDate, period.type);
+      return { relation: inCur ? 'same' : 'diff', targetPeriodLabel, source: `${source} (${fmtDateVN(relDate)})` };
+    }
+    return { relation: 'unknown', targetPeriodLabel: '', source: 'Chưa có thông tin ngày HĐ liên quan' };
+  }
+
+  const detailRows = [];
+  const origPeriodRows = [];
+  const reconRows = [];
+  let sumRawTH = 0, sumRawTax = 0;
+  let sumOutTH = 0, sumOutTax = 0;
+  let sumOrigTH = 0, sumOrigTax = 0;
+  let sumHdTH = 0, sumHdTax = 0, sumHdPay = 0;
+  let replacedCount = 0, replacingCount = 0, outOfPeriodCount = 0, unknownRelCount = 0;
+
+  for (const inv of invoices.values()) {
+    const ttNorm = inv.trangThai.toLowerCase();
+    const isReplaced = ttNorm.includes('bị thay thế');
+    const isReplacing = !isReplaced && ttNorm.includes('thay thế');
+    const isCancelled = ttNorm.includes('hủy') || ttNorm.includes('xóa bỏ');
+
+    let relInfo = { relation: 'same', targetPeriodLabel: '', source: '' };
+    if (isCompany && (isReplaced || isReplacing)) {
+      relInfo = resolvePeriodRelation(inv, isReplaced);
+      if (relInfo.relation === 'unknown') unknownRelCount++;
+      repReviewItems.push({
+        invKey: inv.invKey, kyHieu: inv.kyHieu, soHD: inv.soHD, ngay: inv.ngay,
+        loai: isReplaced ? 'Bị thay thế' : 'Thay thế',
+        relation: relInfo.relation, targetPeriodLabel: relInfo.targetPeriodLabel, source: relInfo.source,
+      });
+    }
+
+    // 1. Hóa đơn bị thay thế cùng kỳ (hoặc chưa xác định) -> đưa về 0đ
+    if (isReplaced && (!isCompany || relInfo.relation !== 'diff')) {
+      replacedCount++;
+      for (const { r } of inv.rows) {
+        const rawTT = val(r, 'tienHang');
+        if (rawTT !== null && rawTT !== '') {
+          sumRawTH += Number(rawTT) || 0;
+          sumRawTax += Number(val(r, 'tienThue')) || 0;
+        }
+      }
+      const noteText = isCompany
+        ? (relInfo.relation === 'same' ? 'Hóa đơn đã bị thay thế (cùng kỳ)' : 'Hóa đơn đã bị thay thế (chưa rõ kỳ)')
+        : 'Hóa đơn đã bị thay thế';
+      detailRows.push({
+        kyHieu: inv.kyHieu, soHD: inv.soHD, ngay: inv.ngay, tenKH: inv.tenDoiTac, mst: inv.mstDoiTac,
+        tenHang: '', dvt: '', sl: 0, donGia: 0, tt: 0, tsLabel: '', tax: 0, ghiChu: noteText,
+      });
+      reconRows.push({
+        kyHieu: inv.kyHieu, soHD: inv.soHD, ngay: inv.ngay, tenDoiTac: inv.tenDoiTac,
+        trangThai: noteText,
+        outTH: 0, hdTH: 0, diffTH: 0, outTax: 0, hdTax: 0, diffTax: 0, outPay: 0, hdPay: 0, diffPay: 0,
+      });
+      continue;
+    }
+
+    // 2. Hóa đơn bị hủy / xóa bỏ -> 0đ
+    if (isCancelled) {
+      for (const { r } of inv.rows) {
+        const rawTT = val(r, 'tienHang');
+        if (rawTT !== null && rawTT !== '') {
+          sumRawTH += Number(rawTT) || 0;
+          sumRawTax += Number(val(r, 'tienThue')) || 0;
+        }
+      }
+      detailRows.push({
+        kyHieu: inv.kyHieu, soHD: inv.soHD, ngay: inv.ngay, tenKH: inv.tenDoiTac, mst: inv.mstDoiTac,
+        tenHang: '', dvt: '', sl: 0, donGia: 0, tt: 0, tsLabel: '', tax: 0, ghiChu: 'Hóa đơn đã bị hủy',
+      });
+      reconRows.push({
+        kyHieu: inv.kyHieu, soHD: inv.soHD, ngay: inv.ngay, tenDoiTac: inv.tenDoiTac,
+        trangThai: 'Hóa đơn đã bị hủy',
+        outTH: 0, hdTH: 0, diffTH: 0, outTax: 0, hdTax: 0, diffTax: 0, outPay: 0, hdPay: 0, diffPay: 0,
+      });
+      continue;
+    }
+
+    // 3. Các hóa đơn giữ số liệu (gốc, điều chỉnh, thay thế, bị thay thế khác kỳ)
+    const notesInv = [];
+    let statusLabel = 'Hóa đơn gốc';
+    let sendToOrigPeriodSheet = false;
+
+    if (isReplaced && isCompany && relInfo.relation === 'diff') {
+      replacedCount++;
+      const lbl = `Bị thay thế bởi HĐ kỳ sau${relInfo.targetPeriodLabel ? ` (${relInfo.targetPeriodLabel})` : ''}`;
+      notesInv.push(lbl);
+      statusLabel = lbl;
+    } else if (isReplacing) {
+      replacingCount++;
+      if (isCompany && relInfo.relation === 'diff') {
+        outOfPeriodCount++;
+        sendToOrigPeriodSheet = true;
+        const lbl = `HĐ thay thế khác kỳ (gốc: ${relInfo.targetPeriodLabel || 'Kỳ trước'})`;
+        notesInv.push(lbl);
+        statusLabel = `Thay thế khác kỳ -> ${relInfo.targetPeriodLabel || 'Kỳ trước'}`;
+      } else {
+        notesInv.push(isCompany && relInfo.relation === 'same' ? 'Hóa đơn thay thế (cùng kỳ)' : 'Hóa đơn thay thế');
+        statusLabel = 'Hóa đơn thay thế';
+      }
+    } else if (ttNorm.includes('bị điều chỉnh')) {
+      notesInv.push('Hóa đơn bị điều chỉnh');
+      statusLabel = 'Hóa đơn bị điều chỉnh';
+    } else if (ttNorm.includes('điều chỉnh')) {
+      notesInv.push('Hóa đơn điều chỉnh');
+      statusLabel = 'Hóa đơn điều chỉnh';
+    }
+
+    const itemObjs = [];
+    for (const { rawIdx, r } of inv.rows) {
+      const rawTT = val(r, 'tienHang');
+      const rawTax = val(r, 'tienThue');
+      const tenHang = String(val(r, 'tenHang') || '').trim();
+      const dvt = String(val(r, 'dvt') || '').trim();
+      const rawSL = val(r, 'sl');
+      const rawDG = val(r, 'donGia');
+
+      const hasLineContent =
+        tenHang !== '' || (rawTT !== null && rawTT !== '') || (rawTax !== null && rawTax !== '') ||
+        (rawSL !== null && rawSL !== '') || (rawDG !== null && rawDG !== '') || inv.rows.length === 1;
+      if (!hasLineContent) continue;
+
+      const tt = Number(rawTT) || 0;
+      const tax = Number(rawTax) || 0;
+      sumRawTH += tt;
+      sumRawTax += tax;
+
+      const tsObj = parseTaxRate(val(r, 'thueSuat'));
+      const ckLine = Number(val(r, 'ck')) || 0;
+      const itemNotes = [...notesInv];
+      if (ckLine > 0) itemNotes.push('CK dòng');
+
+      itemObjs.push({
+        rawIdx, r, tenHang, dvt,
+        sl: Number(rawSL) || 0, donGia: Number(rawDG) || 0, tt,
+        tsLabel: tsObj.label, tsRate: tsObj.rate, tax: roundHalfUp(tax), notes: itemNotes,
+      });
+    }
+
+    // CKTM positive -> negate
+    if (inv.hdTienHang !== null) {
+      let curSumTH = itemObjs.reduce((s, it) => s + it.tt, 0);
+      if (Math.abs(curSumTH - inv.hdTienHang) > 1) {
+        for (const it of itemObjs) {
+          const up = it.tenHang.toUpperCase();
+          if ((up.includes('CHIẾT KHẤU') || up.includes('CKTM')) && it.tt > 0) {
+            it.tt = -it.tt;
+            if (it.tax > 0) it.tax = -it.tax;
+            it.notes.push('CKTM (đã đổi dấu âm)');
+            if (m.tienHang >= 0) it.r[m.tienHang] = it.tt;
+            if (m.tienThue >= 0) it.r[m.tienThue] = it.tax;
+          }
+        }
+      }
+    }
+
+    // CKTM tax missing & ±1đ rounding
+    if (inv.hdTienThue !== null) {
+      let curSumTax = itemObjs.reduce((s, it) => s + it.tax, 0);
+      const taxDiff = curSumTax - inv.hdTienThue;
+      if (taxDiff > 1) {
+        for (const it of itemObjs) {
+          const up = it.tenHang.toUpperCase();
+          if ((up.includes('CHIẾT KHẤU') || up.includes('CKTM')) && it.tt < 0 && it.tax === 0) {
+            const impliedRate = Math.round((taxDiff / Math.abs(it.tt)) * 100) / 100;
+            if (impliedRate > 0 && impliedRate <= 0.15) {
+              it.tsRate = impliedRate; it.tsLabel = impliedRate;
+              it.tax = -roundHalfUp(Math.abs(it.tt) * impliedRate);
+              it.notes.push(`Gán thuế CKTM ${(impliedRate * 100).toFixed(0)}%`);
+              if (m.thueSuat >= 0) it.r[m.thueSuat] = `${(impliedRate * 100).toFixed(0)}%`;
+              if (m.tienThue >= 0) it.r[m.tienThue] = it.tax;
+            }
+          }
+        }
+      }
+      curSumTax = itemObjs.reduce((s, it) => s + it.tax, 0);
+      const remTax = roundHalfUp(inv.hdTienThue - curSumTax);
+      if (remTax !== 0 && Math.abs(remTax) <= 5 && itemObjs.length > 0) {
+        let maxIdx = 0;
+        for (let k = 1; k < itemObjs.length; k++) {
+          if (Math.abs(itemObjs[k].tax) > Math.abs(itemObjs[maxIdx].tax)) maxIdx = k;
+        }
+        itemObjs[maxIdx].tax += remTax;
+        itemObjs[maxIdx].notes.push(`Bù làm tròn thuế (${remTax > 0 ? '+' : ''}${remTax}đ)`);
+        if (m.tienThue >= 0) itemObjs[maxIdx].r[m.tienThue] = itemObjs[maxIdx].tax;
+      }
+    }
+
+    let invOutTH = 0, invOutTax = 0;
+    for (const it of itemObjs) {
+      invOutTH += it.tt;
+      invOutTax += it.tax;
+      const rowObj = {
+        kyHieu: inv.kyHieu, soHD: inv.soHD, ngay: inv.ngay, tenKH: inv.tenDoiTac, mst: inv.mstDoiTac,
+        tenHang: it.tenHang, dvt: it.dvt, sl: it.sl, donGia: it.donGia,
+        tt: it.tt, tsLabel: it.tsLabel, tax: it.tax, ghiChu: it.notes.join(' | '),
+        origPeriod: relInfo.targetPeriodLabel || 'Kỳ trước',
+      };
+      if (sendToOrigPeriodSheet) origPeriodRows.push(rowObj);
+      else detailRows.push(rowObj);
+    }
+
+    if (sendToOrigPeriodSheet) { sumOrigTH += invOutTH; sumOrigTax += invOutTax; }
+    else { sumOutTH += invOutTH; sumOutTax += invOutTax; }
+
+    const hTH = inv.hdTienHang ?? invOutTH;
+    const hTax = inv.hdTienThue ?? invOutTax;
+    const hPay = inv.hdThanhToan ?? (hTH + hTax);
+    sumHdTH += hTH; sumHdTax += hTax; sumHdPay += hPay;
+
+    reconRows.push({
+      kyHieu: inv.kyHieu, soHD: inv.soHD, ngay: inv.ngay, tenDoiTac: inv.tenDoiTac,
+      trangThai: statusLabel,
+      outTH: invOutTH, hdTH: hTH, diffTH: invOutTH - hTH,
+      outTax: invOutTax, hdTax: hTax, diffTax: invOutTax - hTax,
+      outPay: invOutTH + invOutTax, hdPay: hPay, diffPay: (invOutTH + invOutTax) - hPay,
+    });
+  }
+
+  // Build Excel
+  const wbOut = new ExcelJS.Workbook();
+  const headerFill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F4E78' } };
+  const headerFont = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+  const baseFont = { name: 'Calibri', size: 11 };
+  const boldFont = { name: 'Calibri', size: 11, bold: true };
+  const borderThin = { top: { style: 'thin', color: { argb: 'FFD9D9D9' } }, left: { style: 'thin', color: { argb: 'FFD9D9D9' } }, bottom: { style: 'thin', color: { argb: 'FFD9D9D9' } }, right: { style: 'thin', color: { argb: 'FFD9D9D9' } } };
+
+  // Sheet 1: Chi tiết (14 columns)
+  const wsDetail = wbOut.addWorksheet('Chi tiết', { views: [{ state: 'frozen', ySplit: 1 }] });
+  const h1 = wsDetail.addRow(['Ký hiệu', 'Số hóa đơn', 'Ngày hóa đơn', 'Tên khách hàng', 'Mã số thuế', 'Tên hàng', 'Đơn vị tính', 'Số lượng', 'Đơn giá', 'Thành tiền', 'Thuế suất', 'Tiền thuế GTGT', 'Tổng tiền thanh toán', 'Ghi chú']);
+  h1.eachCell(c => { c.fill = headerFill; c.font = headerFont; c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }; c.border = borderThin; });
+  h1.height = 24;
+
+  for (let i = 0; i < detailRows.length; i++) {
+    const d = detailRows[i], rIdx = i + 2;
+    const row = wsDetail.addRow([
+      d.kyHieu, d.soHD, d.ngay, d.tenKH, d.mst, d.tenHang, d.dvt, d.sl, d.donGia, d.tt, d.tsLabel, d.tax,
+      { formula: `J${rIdx}+L${rIdx}`, result: d.tt + d.tax }, d.ghiChu,
+    ]);
+    row.font = baseFont;
+    row.getCell(3).numFmt = 'dd/mm/yyyy'; row.getCell(8).numFmt = '#,##0.##'; row.getCell(9).numFmt = '#,##0.##'; row.getCell(10).numFmt = '#,##0';
+    if (typeof d.tsLabel === 'number') row.getCell(11).numFmt = '0%';
+    row.getCell(12).numFmt = '#,##0'; row.getCell(13).numFmt = '#,##0';
+  }
+  wsDetail.autoFilter = { from: 'A1', to: `N${Math.max(2, detailRows.length + 1)}` };
+  wsDetail.columns = [{ width: 12 }, { width: 12 }, { width: 13 }, { width: 32 }, { width: 14 }, { width: 38 }, { width: 11 }, { width: 11 }, { width: 14 }, { width: 15 }, { width: 11 }, { width: 15 }, { width: 18 }, { width: 32 }];
+
+  // Sheet 2 (Company mode): Kê khai kỳ gốc
+  if (isCompany) {
+    const wsOrig = wbOut.addWorksheet('Kê khai kỳ gốc', { views: [{ state: 'frozen', ySplit: 1 }] });
+    const hOrig = wsOrig.addRow(['Kỳ kê khai gốc', 'Ký hiệu', 'Số hóa đơn', 'Ngày hóa đơn', 'Tên khách hàng', 'Mã số thuế', 'Tên hàng', 'Đơn vị tính', 'Số lượng', 'Đơn giá', 'Thành tiền', 'Thuế suất', 'Tiền thuế GTGT', 'Tổng tiền thanh toán', 'Ghi chú']);
+    hOrig.eachCell(c => { c.fill = headerFill; c.font = headerFont; c.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true }; c.border = borderThin; });
+    hOrig.height = 24;
+    for (let i = 0; i < origPeriodRows.length; i++) {
+      const d = origPeriodRows[i], rIdx = i + 2;
+      const row = wsOrig.addRow([
+        d.origPeriod, d.kyHieu, d.soHD, d.ngay, d.tenKH, d.mst, d.tenHang, d.dvt, d.sl, d.donGia, d.tt, d.tsLabel, d.tax,
+        { formula: `K${rIdx}+M${rIdx}`, result: d.tt + d.tax }, d.ghiChu,
+      ]);
+      row.font = baseFont;
+      row.getCell(4).numFmt = 'dd/mm/yyyy'; row.getCell(9).numFmt = '#,##0.##'; row.getCell(10).numFmt = '#,##0.##'; row.getCell(11).numFmt = '#,##0';
+      if (typeof d.tsLabel === 'number') row.getCell(12).numFmt = '0%';
+      row.getCell(13).numFmt = '#,##0'; row.getCell(14).numFmt = '#,##0';
+    }
+    wsOrig.autoFilter = { from: 'A1', to: `O${Math.max(2, origPeriodRows.length + 1)}` };
+    wsOrig.columns = [{ width: 16 }, { width: 12 }, { width: 12 }, { width: 13 }, { width: 32 }, { width: 14 }, { width: 38 }, { width: 11 }, { width: 11 }, { width: 14 }, { width: 15 }, { width: 11 }, { width: 15 }, { width: 18 }, { width: 32 }];
+  }
+
+  // Sheet: Gốc đã xử lý
+  const wsRaw = wbOut.addWorksheet('Gốc đã xử lý', { views: [{ state: 'frozen', ySplit: 1 }] });
+  const hRaw = wsRaw.addRow(hdr);
+  hRaw.eachCell(c => { c.fill = headerFill; c.font = headerFont; });
+  for (const r of processedRawRows) wsRaw.addRow(r);
+
+  // Sheet: Đối chiếu lệch
+  const wsRecon = wbOut.addWorksheet('Đối chiếu lệch');
+  const titleDir = direction === 'sales' ? 'BÁN RA' : 'MUA VÀO';
+  const titleMode = isCompany ? `CÔNG TY (${period.label})` : 'HKD';
+  wsRecon.addRow([`BÁO CÁO ĐỐI CHIẾU & XỬ LÝ SỐ LIỆU BẢNG KÊ ${titleDir} - ${titleMode}`]).font = { name: 'Calibri', size: 14, bold: true };
+  wsRecon.addRow([]);
+  const dLast = Math.max(2, detailRows.length + 1);
+  const oLast = Math.max(2, origPeriodRows.length + 1);
+
+  if (isCompany) {
+    const rSumHdr = wsRecon.addRow(['Chỉ tiêu kiểm tra', 'Tổng gốc (trước xử lý)', 'Tổng Chi tiết (kỳ này)', 'Tổng Kê khai kỳ gốc', 'Tổng sau xử lý', 'Tổng theo hóa đơn (Header)', 'Chênh lệch sau xử lý']);
+    rSumHdr.eachCell(c => { c.fill = headerFill; c.font = headerFont; c.border = borderThin; });
+    const sumMetrics = [
+      ['Thành tiền chưa thuế', sumRawTH, { formula: `SUM('Chi tiết'!$J$2:$J$${dLast})`, result: sumOutTH }, { formula: `SUM('Kê khai kỳ gốc'!$K$2:$K$${oLast})`, result: sumOrigTH }, sumHdTH],
+      ['Tiền thuế GTGT', sumRawTax, { formula: `SUM('Chi tiết'!$L$2:$L$${dLast})`, result: sumOutTax }, { formula: `SUM('Kê khai kỳ gốc'!$M$2:$M$${oLast})`, result: sumOrigTax }, sumHdTax],
+      ['Tổng tiền thanh toán', sumRawTH + sumRawTax, { formula: `SUM('Chi tiết'!$M$2:$M$${dLast})`, result: sumOutTH + sumOutTax }, { formula: `SUM('Kê khai kỳ gốc'!$N$2:$N$${oLast})`, result: sumOrigTH + sumOrigTax }, sumHdPay],
+    ];
+    sumMetrics.forEach((mRow, idx) => {
+      const rIdx = 4 + idx;
+      const row = wsRecon.addRow([mRow[0], mRow[1], mRow[2], mRow[3], { formula: `C${rIdx}+D${rIdx}` }, mRow[4], { formula: `E${rIdx}-F${rIdx}` }]);
+      row.font = boldFont; row.eachCell(c => { c.border = borderThin; });
+      [2, 3, 4, 5, 6, 7].forEach(c => row.getCell(c).numFmt = '#,##0');
+    });
+  } else {
+    const rSumHdr = wsRecon.addRow(['Chỉ tiêu kiểm tra', 'Tổng gốc (trước xử lý)', 'Tổng sau xử lý (Chi tiết)', 'Tổng theo hóa đơn (Header)', 'Chênh lệch sau xử lý']);
+    rSumHdr.eachCell(c => { c.fill = headerFill; c.font = headerFont; c.border = borderThin; });
+    const sumMetrics = [
+      ['Thành tiền chưa thuế', sumRawTH, { formula: `SUM('Chi tiết'!$J$2:$J$${dLast})`, result: sumOutTH }, sumHdTH],
+      ['Tiền thuế GTGT', sumRawTax, { formula: `SUM('Chi tiết'!$L$2:$L$${dLast})`, result: sumOutTax }, sumHdTax],
+      ['Tổng tiền thanh toán', sumRawTH + sumRawTax, { formula: `SUM('Chi tiết'!$M$2:$M$${dLast})`, result: sumOutTH + sumOutTax }, sumHdPay],
+    ];
+    sumMetrics.forEach((mRow, idx) => {
+      const rIdx = 4 + idx;
+      const row = wsRecon.addRow([mRow[0], mRow[1], mRow[2], mRow[3], { formula: `C${rIdx}-D${rIdx}` }]);
+      row.font = boldFont; row.eachCell(c => { c.border = borderThin; });
+      [2, 3, 4, 5].forEach(c => row.getCell(c).numFmt = '#,##0');
+    });
+  }
+
+  wsRecon.addRow([]);
+  const partnerColName = direction === 'sales' ? 'Tên khách hàng' : 'Tên người bán';
+  const invHdr = wsRecon.addRow(['Ký hiệu', 'Số hóa đơn', 'Ngày', partnerColName, 'Trạng thái', 'Tiền hàng (CT)', 'Tiền hàng (HD)', 'Lệch hàng', 'Thuế (CT)', 'Thuế (HD)', 'Lệch thuế', 'Tổng TT (CT)', 'Tổng TT (HD)', 'Lệch TT']);
+  invHdr.eachCell(c => { c.fill = headerFill; c.font = headerFont; c.border = borderThin; });
+  for (const r of reconRows) {
+    const row = wsRecon.addRow([r.kyHieu, r.soHD, r.ngay, r.tenDoiTac, r.trangThai, r.outTH, r.hdTH, r.diffTH, r.outTax, r.hdTax, r.diffTax, r.outPay, r.hdPay, r.diffPay]);
+    row.font = baseFont; row.getCell(3).numFmt = 'dd/mm/yyyy';
+    [6, 7, 8, 9, 10, 11, 12, 13, 14].forEach(c => row.getCell(c).numFmt = '#,##0');
+  }
+  wsRecon.columns = [{ width: 14 }, { width: 14 }, { width: 14 }, { width: 30 }, { width: 28 }, { width: 16 }, { width: 16 }, { width: 12 }, { width: 15 }, { width: 15 }, { width: 12 }, { width: 16 }, { width: 16 }, { width: 12 }];
+
+  state.outBuf = await wbOut.xlsx.writeBuffer();
+  const mismatchInv = reconRows.filter(r => r.diffPay !== 0).length;
+
+  const extraBox = isCompany
+    ? `<div class="stat-box"><div class="stat-label">Chuyển về kỳ gốc</div><div class="stat-val">${outOfPeriodCount} HĐ (${fmtMoney(sumOrigTH + sumOrigTax)} đ)</div></div>`
+    : '';
+  document.getElementById(statsElId).innerHTML = `
+    <div class="stat-box"><div class="stat-label">Tổng hóa đơn</div><div class="stat-val">${reconRows.length.toLocaleString()}</div></div>
+    <div class="stat-box"><div class="stat-label">Tiền hàng (kỳ này)</div><div class="stat-val">${fmtMoney(sumOutTH)} đ</div></div>
+    <div class="stat-box"><div class="stat-label">Thuế GTGT (kỳ này)</div><div class="stat-val">${fmtMoney(sumOutTax)} đ</div></div>
+    <div class="stat-box"><div class="stat-label">Tổng TT (kỳ này)</div><div class="stat-val">${fmtMoney(sumOutTH + sumOutTax)} đ</div></div>
+    ${extraBox}
+    <div class="stat-box"><div class="stat-label">HĐ lệch header</div><div class="stat-val">${mismatchInv}</div></div>`;
+
+  // Render Replacement/Replaced review UI for Company mode
+  const repBox = document.getElementById(repBoxId);
+  if (isCompany && repReviewItems.length > 0) {
+    let rowsHtml = '';
+    repReviewItems.forEach((it, idx) => {
+      const badgeCls = it.relation === 'unknown' ? 'badge-warn' : (it.relation === 'diff' ? 'badge-info' : 'badge-ok');
+      const relText = it.relation === 'unknown' ? 'Chưa rõ kỳ' : (it.relation === 'diff' ? 'Khác kỳ' : 'Cùng kỳ');
+      const defTarget = it.targetPeriodLabel || (period.type === 'quarter' ? `Quý ${period.num > 1 ? period.num - 1 : 4}/${period.num > 1 ? period.year : period.year - 1}` : `Tháng ${String(period.num > 1 ? period.num - 1 : 12).padStart(2, '0')}/${period.num > 1 ? period.year : period.year - 1}`);
+      rowsHtml += `<tr data-invkey="${it.invKey.replace(/"/g, '&quot;')}">
+        <td>${it.kyHieu}</td><td>${it.soHD}</td><td>${fmtDateVN(it.ngay)}</td><td><b>${it.loai}</b></td>
+        <td><span class="badge ${badgeCls}">${relText}</span> <small style="color:var(--muted)">${it.source}</small></td>
+        <td>
+          <select class="rep-rel-sel">
+            <option value="same" ${it.relation === 'same' ? 'selected' : ''}>Cùng kỳ (${period.label})</option>
+            <option value="diff" ${it.relation === 'diff' ? 'selected' : ''}>Khác kỳ -> Đưa về kỳ gốc</option>
+          </select>
+          <input type="text" class="rep-period-inp" value="${defTarget}" placeholder="VD: Quý 3/2026" style="width:115px;${it.relation === 'diff' ? '' : 'display:none;'}" />
+        </td>
+      </tr>`;
+    });
+    repBox.innerHTML = `
+      <h4>Kiểm tra Hóa đơn Thay thế / Bị thay thế (${repReviewItems.length} hóa đơn${unknownRelCount > 0 ? ` — ${unknownRelCount} chưa rõ kỳ gốc` : ''})</h4>
+      <p>Nếu file gốc không có cột ngày hóa đơn liên quan, hãy chọn <b>Cùng kỳ</b> hoặc <b>Khác kỳ</b> rồi bấm <b>Cập nhật lại Excel</b>.</p>
+      <table><thead><tr><th>Ký hiệu</th><th>Số HĐ</th><th>Ngày HĐ</th><th>Trạng thái</th><th>Nhận diện</th><th>Kỳ kê khai áp dụng</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+      <div class="actions" style="margin-top:10px;"><button class="action-btn btn-warn" type="button" id="${repBoxId}-apply">Cập nhật lại Excel theo lựa chọn trên</button></div>`;
+    repBox.querySelectorAll('.rep-rel-sel').forEach(sel => {
+      sel.addEventListener('change', e => {
+        const inp = e.target.closest('td').querySelector('.rep-period-inp');
+        inp.style.display = e.target.value === 'diff' ? 'inline-block' : 'none';
+      });
+    });
+    document.getElementById(`${repBoxId}-apply`).addEventListener('click', () => {
+      repBox.querySelectorAll('tbody tr').forEach(tr => {
+        const key = tr.dataset.invkey;
+        const relation = tr.querySelector('.rep-rel-sel').value;
+        const targetPeriodLabel = tr.querySelector('.rep-period-inp').value.trim();
+        state.overrides.set(key, { relation, targetPeriodLabel });
+      });
+      rerunFn();
+    });
+    repBox.classList.add('show');
+  } else {
+    repBox.classList.remove('show');
+    repBox.innerHTML = '';
+  }
+
+  document.getElementById(resultElId).style.display = 'block';
+  document.getElementById(downBtnId).disabled = false;
+  const warnMsg = unknownRelCount > 0 ? ` | Cần xác nhận kỳ gốc cho ${unknownRelCount} HĐ` : '';
+  setStatus(
+    statusElId,
+    `Xử lý ${direction === 'sales' ? 'Bán ra' : 'Mua vào'} hoàn tất! ${reconRows.length} hóa đơn (Bị thay thế: ${replacedCount} | Thay thế: ${replacingCount}${isCompany ? ` | Khác kỳ: ${outOfPeriodCount}` : ''}), ${mismatchInv} lệch${warnMsg}.`,
+    (mismatchInv === 0 && unknownRelCount === 0) ? 'ok' : 'warn'
+  );
+}
+
+// ==================== BUTTON HANDLERS ====================
+async function runSales() {
+  if (!salesState.rawRows) return;
+  const btnP = document.getElementById('btn-sales-proc');
+  const btnD = document.getElementById('btn-sales-down');
+  btnP.disabled = true; btnD.disabled = true;
+  setStatus('sales-status', 'Đang xử lý bảng kê bán ra...', 'warn');
+  try {
+    await new Promise(r => setTimeout(r, 40));
+    if (currentMode === 'hkd') {
+      await processHkdSales();
+    } else {
+      await processVatLedger(salesState, {
+        isCompany: true, direction: 'sales',
+        statusElId: 'sales-status', statsElId: 'sales-stats', resultElId: 'sales-result',
+        repBoxId: 'sales-rep-box', downBtnId: 'btn-sales-down', rerunFn: runSales,
+      });
+    }
+  } catch (err) {
+    console.error(err);
+    setStatus('sales-status', 'Lỗi: ' + err.message, 'err');
+  } finally { btnP.disabled = false; }
+}
+
+async function runPurchase() {
+  if (!purchState.rawRows) return;
+  const btnP = document.getElementById('btn-purch-proc');
+  const btnD = document.getElementById('btn-purch-down');
+  btnP.disabled = true; btnD.disabled = true;
+  setStatus('purch-status', 'Đang xử lý bảng kê mua vào...', 'warn');
+  try {
+    await new Promise(r => setTimeout(r, 40));
+    await processVatLedger(purchState, {
+      isCompany: currentMode === 'company', direction: 'purchase',
+      statusElId: 'purch-status', statsElId: 'purch-stats', resultElId: 'purch-result',
+      repBoxId: 'purch-rep-box', downBtnId: 'btn-purch-down', rerunFn: runPurchase,
+    });
+  } catch (err) {
+    console.error(err);
+    setStatus('purch-status', 'Lỗi: ' + err.message, 'err');
+  } finally { btnP.disabled = false; }
+}
+
+document.getElementById('btn-sales-proc').addEventListener('click', runSales);
+document.getElementById('btn-purch-proc').addEventListener('click', runPurchase);
+
+function downloadBuf(buf, name) {
+  if (!buf) return;
+  const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url);
+}
+document.getElementById('btn-sales-down').addEventListener('click', () => downloadBuf(salesState.outBuf, salesState.outName));
+document.getElementById('btn-purch-down').addEventListener('click', () => downloadBuf(purchState.outBuf, purchState.outName));
+</script>
+</body>
+</html>

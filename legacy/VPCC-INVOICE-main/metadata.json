@@ -1,0 +1,6 @@
+{
+  "name": "Hệ thống Xuất Hóa đơn Công chứng",
+  "description": "Hệ thống bóc tách dữ liệu OCR hợp đồng công chứng, căn cước công dân bằng AI Gemini, chuẩn hóa địa chỉ sáp nhập GeoVina và xuất hóa đơn điện tử Excel 2 dòng chuyên nghiệp.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

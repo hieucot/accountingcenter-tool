@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><HSoThueDTu xmlns="http://kekhaithue.gdt.gov.vn/TKhaiThue" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<HSoKhaiThue id="_NODE_TO_SIGN">
+		<TTinChung>
+			<TTinDVu>
+				<maDVu>HTKK</maDVu>
+				<tenDVu>HTKK</tenDVu>
+				<pbanDVu>3.8.1</pbanDVu>
+				<ttinNhaCCapDVu/>
+			</TTinDVu>
+			<TTinTKhaiThue>
+				<TKhaiThue>
+					<maTKhai>102</maTKhai>
+					<tenTKhai>Báo cáo tình hình sử dụng hóa đơn (BC26/AC)</tenTKhai>
+					<moTaBMau>(Ban hành kèm theo Thông tư số 39/2014/TT-BTC  ngày 31/3/2014 của Bộ Tài chính)</moTaBMau>
+					<pbanTKhaiXML>2.0.8</pbanTKhaiXML>
+					<loaiTKhai>C</loaiTKhai>
+					<soLan>0</soLan>
+					<KyKKhaiThue>
+						<kieuKy>Q</kieuKy>
+						<kyKKhai>4/2017</kyKKhai>
+						<kyKKhaiTuNgay>01/10/2017</kyKKhaiTuNgay>
+						<kyKKhaiDenNgay>31/12/2017</kyKKhaiDenNgay>
+						<kyKKhaiTuThang/>
+						<kyKKhaiDenThang/>
+					</KyKKhaiThue>
+					<maCQTNoiNop>71315</maCQTNoiNop>
+					<tenCQTNoiNop>Chi cục Thuế Huyện Long Thành</tenCQTNoiNop>
+					<ngayLapTKhai>2018-01-29</ngayLapTKhai>
+					<GiaHan>
+						<maLyDoGiaHan/>
+						<lyDoGiaHan/>
+					</GiaHan>
+					<nguoiKy>Lê Thị Khuyến</nguoiKy>
+					<ngayKy>2018-01-19</ngayKy>
+					<nganhNgheKD/>
+				</TKhaiThue>
+				<NNT>
+					<mst>3603502534</mst>
+					<tenNNT>CÔNG TY TNHH THƯƠNG MẠI VÀ DỊCH VỤ NGỌC NHƯ QUỲNH</tenNNT>
+					<dchiNNT>Tổ 8, ấp 3, Xã An Phước</dchiNNT>
+					<phuongXa/>
+					<maHuyenNNT/>
+					<tenHuyenNNT>Long Thành</tenHuyenNNT>
+					<maTinhNNT/>
+					<tenTinhNNT>Đồng Nai</tenTinhNNT>
+					<dthoaiNNT/>
+					<faxNNT/>
+					<emailNNT/>
+				</NNT>
+			</TTinTKhaiThue>
+		</TTinChung>
+		<CTieuTKhaiChinh>
+			<kyBCaoCuoi>0</kyBCaoCuoi>
+			<chuyenDiaDiem>0</chuyenDiaDiem>
+			<ngayDauKyBC>2017-10-01</ngayDauKyBC>
+			<ngayCuoiKyBC>2017-12-31</ngayCuoiKyBC>
+			<HoaDon>
+				<ChiTiet id="ID_1">
+					<maHoaDon>01GTKT</maHoaDon>
+					<tenHDon>Hóa đơn giá trị gia tăng</tenHDon>
+					<kHieuMauHDon>01GTKT3/001</kHieuMauHDon>
+					<kHieuHDon>NQ/17P</kHieuHDon>
+					<soTonMuaTrKy_tongSo>250</soTonMuaTrKy_tongSo>
+					<soTonDauKy_tuSo/>
+					<soTonDauKy_denSo/>
+					<muaTrongKy_tuSo>0000001</muaTrongKy_tuSo>
+					<muaTrongKy_denSo>0000250</muaTrongKy_denSo>
+					<tongSoSuDung_tuSo>0000001</tongSoSuDung_tuSo>
+					<tongSoSuDung_denSo>0000038</tongSoSuDung_denSo>
+					<tongSoSuDung_cong>38</tongSoSuDung_cong>
+					<soDaSDung>26</soDaSDung>
+					<xoaBo_soLuong>12</xoaBo_soLuong>
+					<xoaBo_so>001;002;003;008;013;018;025;026;032;033;034;036</xoaBo_so>
+					<mat_soLuong>0</mat_soLuong>
+					<mat_so/>
+					<huy_soLuong>0</huy_soLuong>
+					<huy_so/>
+					<tonCuoiKy_tuSo>0000039</tonCuoiKy_tuSo>
+					<tonCuoiKy_denSo>0000250</tonCuoiKy_denSo>
+					<tonCuoiKy_soLuong>212</tonCuoiKy_soLuong>
+				</ChiTiet></HoaDon>
+			<tongCongSoTonDKy>250</tongCongSoTonDKy>
+			<tongCongSDung>38</tongCongSDung>
+			<tongCongSoTonCKy>212</tongCongSoTonCKy>
+			<nguoiLapBieu/>
+			<nguoiDaiDien>Lê Thị Khuyến</nguoiDaiDien>
+			<ngayBCao>2018-01-19</ngayBCao>
+		</CTieuTKhaiChinh>
+	</HSoKhaiThue>
+<CKyDTu><ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo><ds:CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315#WithComments"/><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/><ds:Reference URI="#_NODE_TO_SIGN"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><ds:DigestValue>kNMM07n/+g9spse7bW1R15Ru9hZlSI/y96MWw0cso6M=</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>NFy/Tm5FUJUnpB3oojv7gLAXli2DdRmnfeJesxj+QLJlCeTA+Ine7z9UY1hJnECwvpaTVlU+jIvN
+5cmobhLYf7AX+HeK+JY06R7SQQ/Z1FF3dnKw0mDBkbwCqK918SkFy9YOeU3YQtIv8gfM3sSlcruq
+LaXVX3ZnU0PV8Rko8/w=</ds:SignatureValue><ds:KeyInfo><ds:KeyValue><ds:RSAKeyValue><ds:Modulus>s6OXfSEdjwgmSSuVUoFtpLcVrpgNMydQSGVjwV7QtfModEG07pTakPRFEJFIbffCpO85l7dEQcto
+Q2MVNrNcIiIocNfwnS8LFXZxf919LVsckEXxvekApOsGuQLlgbg+7FE41urWIpMzLWrJIuy38bN3
+mKxxCdA/TCVJ5CgWz78=</ds:Modulus><ds:Exponent>AQAB</ds:Exponent></ds:RSAKeyValue></ds:KeyValue><ds:X509Data><ds:X509SubjectName>UID=MST:3603502534,CN=CÔNG TY TNHH THƯƠNG MẠI VÀ DỊCH VỤ NGỌC NHƯ QUỲNH,C=VN</ds:X509SubjectName><ds:X509Certificate>MIIEkDCCA3igAwIBAgIQVAl4bVZWoQ2H++vHr2G/cTANBgkqhkiG9w0BAQsFADBaMQswCQYDVQQG
+EwJWTjE3MDUGA1UECgwuQ8OUTkcgVFkgQ+G7lCBQSOG6pk4gVknhu4ROIFRIw5RORyBORVctVEVM
+RUNPTTESMBAGA1UEAxMJTkVXVEVMLUNBMB4XDTE3MTEwNzA2NDYxMVoXDTE4MTEyMjE1Mjc1Mlow
+eDELMAkGA1UEBhMCVk4xSTBHBgNVBAMMQEPDlE5HIFRZIFROSEggVEjGr8agTkcgTeG6oEkgVsOA
+IEThu4pDSCBW4bukIE5H4buMQyBOSMavIFFV4buyTkgxHjAcBgoJkiaJk/IsZAEBDA5NU1Q6MzYw
+MzUwMjUzNDCBnzANBgkqhkiG9w0BAQEFAAOBjQAwgYkCgYEAs6OXfSEdjwgmSSuVUoFtpLcVrpgN
+MydQSGVjwV7QtfModEG07pTakPRFEJFIbffCpO85l7dEQctoQ2MVNrNcIiIocNfwnS8LFXZxf919
+LVsckEXxvekApOsGuQLlgbg+7FE41urWIpMzLWrJIuy38bN3mKxxCdA/TCVJ5CgWz78CAwEAAaOC
+AbYwggGyMGkGCCsGAQUFBwEBBF0wWzAtBggrBgEFBQcwAoYhaHR0cDovL3B1Yi5uZXdjYS52bi9u
+ZXd0ZWwtY2EuY3J0MCoGCCsGAQUFBzABhh5odHRwOi8vb2NzcC5uZXdjYS52bi9yZXNwb25kZXIw
+HQYDVR0OBBYEFNxomhPCkv7artAGhY2gWxrLY8a9MAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAU
+OovSlTunv5YJPRcf9+xke7RVE08wWQYDVR0gBFIwUDBOBgwrBgEEAYHtAwEJAwEwPjAXBggrBgEF
+BQcCAjALDAlPU19OZXdfM1kwIwYIKwYBBQUHAgEWF2h0dHA6Ly9wdWIubmV3Y2Eudm4vcnBhMDIG
+A1UdHwQrMCkwJ6AloCOGIWh0dHA6Ly9jcmwubmV3Y2Eudm4vbmV3dGVsLWNhLmNybDAOBgNVHQ8B
+Af8EBAMCBPAwNAYDVR0lBC0wKwYIKwYBBQUHAwIGCCsGAQUFBwMEBgorBgEEAYI3CgMMBgkqhkiG
+9y8BAQUwIgYDVR0RBBswGYEXaHVuZ2tldG9hbi45MEBnbWFpbC5jb20wDQYJKoZIhvcNAQELBQAD
+ggEBAGBtFQe+RmwNnjHZJcw4PMxui1Y+ZMz3wvNAO3NUDPk++mJyhPq5CSOv1L8T2Tz1ZvhnyEiN
++OzQUiiopyLd7Yd9y8nXGnEMFK7JZAFSFdTjA3hMxkSnzu95EaIruKScw34Xk69vAHhScDVzJH4Q
+glSl8+08jyCyt2cxHe2cEPRYkpTesGrMyELTD5/JwQYo1V90Mcqub+mESwpHjF4Xw/l8Uu9zF2uf
+BEIDQcm17WrYDxn5i04upUjSf49E9DmQtyPx782B1yJKSyaWUg2E8E2FN+kJJXM62VVaVpu4VZii
+tnETI6xWmEAhiLsDm1pn6qUjKa36ij+Tm6KiWFxKlkU=</ds:X509Certificate></ds:X509Data></ds:KeyInfo></ds:Signature><ds:Signature xmlns:ds="http://www.w3.org/2000/09/xmldsig#"><ds:SignedInfo><ds:CanonicalizationMethod Algorithm="http://www.w3.org/TR/2001/REC-xml-c14n-20010315#WithComments"/><ds:SignatureMethod Algorithm="http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"/><ds:Reference URI="#_NODE_TO_SIGN"><ds:Transforms><ds:Transform Algorithm="http://www.w3.org/2000/09/xmldsig#enveloped-signature"/></ds:Transforms><ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/><ds:DigestValue>kNMM07n/+g9spse7bW1R15Ru9hZlSI/y96MWw0cso6M=</ds:DigestValue></ds:Reference></ds:SignedInfo><ds:SignatureValue>NFy/Tm5FUJUnpB3oojv7gLAXli2DdRmnfeJesxj+QLJlCeTA+Ine7z9UY1hJnECwvpaTVlU+jIvN
+5cmobhLYf7AX+HeK+JY06R7SQQ/Z1FF3dnKw0mDBkbwCqK918SkFy9YOeU3YQtIv8gfM3sSlcruq
+LaXVX3ZnU0PV8Rko8/w=</ds:SignatureValue><ds:KeyInfo><ds:KeyValue><ds:RSAKeyValue><ds:Modulus>s6OXfSEdjwgmSSuVUoFtpLcVrpgNMydQSGVjwV7QtfModEG07pTakPRFEJFIbffCpO85l7dEQcto
+Q2MVNrNcIiIocNfwnS8LFXZxf919LVsckEXxvekApOsGuQLlgbg+7FE41urWIpMzLWrJIuy38bN3
+mKxxCdA/TCVJ5CgWz78=</ds:Modulus><ds:Exponent>AQAB</ds:Exponent></ds:RSAKeyValue></ds:KeyValue><ds:X509Data><ds:X509SubjectName>UID=MST:3603502534,CN=CÔNG TY TNHH THƯƠNG MẠI VÀ DỊCH VỤ NGỌC NHƯ QUỲNH,C=VN</ds:X509SubjectName><ds:X509Certificate>MIIEkDCCA3igAwIBAgIQVAl4bVZWoQ2H++vHr2G/cTANBgkqhkiG9w0BAQsFADBaMQswCQYDVQQG
+EwJWTjE3MDUGA1UECgwuQ8OUTkcgVFkgQ+G7lCBQSOG6pk4gVknhu4ROIFRIw5RORyBORVctVEVM
+RUNPTTESMBAGA1UEAxMJTkVXVEVMLUNBMB4XDTE3MTEwNzA2NDYxMVoXDTE4MTEyMjE1Mjc1Mlow
+eDELMAkGA1UEBhMCVk4xSTBHBgNVBAMMQEPDlE5HIFRZIFROSEggVEjGr8agTkcgTeG6oEkgVsOA
+IEThu4pDSCBW4bukIE5H4buMQyBOSMavIFFV4buyTkgxHjAcBgoJkiaJk/IsZAEBDA5NU1Q6MzYw
+MzUwMjUzNDCBnzANBgkqhkiG9w0BAQEFAAOBjQAwgYkCgYEAs6OXfSEdjwgmSSuVUoFtpLcVrpgN
+MydQSGVjwV7QtfModEG07pTakPRFEJFIbffCpO85l7dEQctoQ2MVNrNcIiIocNfwnS8LFXZxf919
+LVsckEXxvekApOsGuQLlgbg+7FE41urWIpMzLWrJIuy38bN3mKxxCdA/TCVJ5CgWz78CAwEAAaOC
+AbYwggGyMGkGCCsGAQUFBwEBBF0wWzAtBggrBgEFBQcwAoYhaHR0cDovL3B1Yi5uZXdjYS52bi9u
+ZXd0ZWwtY2EuY3J0MCoGCCsGAQUFBzABhh5odHRwOi8vb2NzcC5uZXdjYS52bi9yZXNwb25kZXIw
+HQYDVR0OBBYEFNxomhPCkv7artAGhY2gWxrLY8a9MAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAU
+OovSlTunv5YJPRcf9+xke7RVE08wWQYDVR0gBFIwUDBOBgwrBgEEAYHtAwEJAwEwPjAXBggrBgEF
+BQcCAjALDAlPU19OZXdfM1kwIwYIKwYBBQUHAgEWF2h0dHA6Ly9wdWIubmV3Y2Eudm4vcnBhMDIG
+A1UdHwQrMCkwJ6AloCOGIWh0dHA6Ly9jcmwubmV3Y2Eudm4vbmV3dGVsLWNhLmNybDAOBgNVHQ8B
+Af8EBAMCBPAwNAYDVR0lBC0wKwYIKwYBBQUHAwIGCCsGAQUFBwMEBgorBgEEAYI3CgMMBgkqhkiG
+9y8BAQUwIgYDVR0RBBswGYEXaHVuZ2tldG9hbi45MEBnbWFpbC5jb20wDQYJKoZIhvcNAQELBQAD
+ggEBAGBtFQe+RmwNnjHZJcw4PMxui1Y+ZMz3wvNAO3NUDPk++mJyhPq5CSOv1L8T2Tz1ZvhnyEiN
++OzQUiiopyLd7Yd9y8nXGnEMFK7JZAFSFdTjA3hMxkSnzu95EaIruKScw34Xk69vAHhScDVzJH4Q
+glSl8+08jyCyt2cxHe2cEPRYkpTesGrMyELTD5/JwQYo1V90Mcqub+mESwpHjF4Xw/l8Uu9zF2uf
+BEIDQcm17WrYDxn5i04upUjSf49E9DmQtyPx782B1yJKSyaWUg2E8E2FN+kJJXM62VVaVpu4VZii
+tnETI6xWmEAhiLsDm1pn6qUjKa36ij+Tm6KiWFxKlkU=</ds:X509Certificate></ds:X509Data></ds:KeyInfo></ds:Signature></CKyDTu></HSoThueDTu>
