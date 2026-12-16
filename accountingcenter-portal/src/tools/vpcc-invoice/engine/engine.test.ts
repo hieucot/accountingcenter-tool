@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { generateMisaTwoLineData } from "./excel-export"
 import {
@@ -8,6 +8,7 @@ import {
   repairAndParseJson,
   standardizeContractDesc,
 } from "./formatters"
+import { validateGeminiKey } from "./gemini-ocr"
 import type { InvoiceItem } from "./types"
 
 describe("vpcc-invoice formatters", () => {
@@ -140,5 +141,71 @@ describe("generateMisaTwoLineData", () => {
     expect(rows[0].tienThueGTGT).toBe(80000)
     expect(rows[1].tienThueGTGT).toBe("")
     expect(rows[2].thanhTien).toBe(500000)
+  })
+})
+
+describe("gemini-ocr model selection & failover", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("uses gemini-3.8-flash first when validating API key", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: "OK" }] } }],
+      }),
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const res = await validateGeminiKey("AIzaTestKey")
+    expect(res.ok).toBe(true)
+    expect(res.model).toBe("gemini-3.8-flash")
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/models/gemini-3.8-flash:generateContent")
+  })
+
+  it("stops immediately on 400/403 auth errors without trying fallback models", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 400,
+      json: async () => ({
+        error: { code: 400, message: "API key not valid." },
+      }),
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const res = await validateGeminiKey("AIzaInvalid")
+    expect(res.ok).toBe(false)
+    expect(res.message).toContain("API key not valid")
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("falls back to gemini-2.5-flash when gemini-3.8-flash returns 404", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 404,
+        json: async () => ({
+          error: { code: 404, message: "Model not found" },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ text: "OK" }] } }],
+        }),
+      })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const res = await validateGeminiKey("AIzaTestKey")
+    expect(res.ok).toBe(true)
+    expect(res.model).toBe("gemini-2.5-flash")
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/models/gemini-3.8-flash:generateContent")
+    expect(String(fetchMock.mock.calls[1][0])).toContain("/models/gemini-2.5-flash:generateContent")
   })
 })

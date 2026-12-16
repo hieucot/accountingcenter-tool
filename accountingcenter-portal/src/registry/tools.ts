@@ -34,7 +34,7 @@ export const TOOLS: ToolDefinition[] = [
     name: "Xử lý Bảng Kê Hóa Đơn",
     description:
       "Xử lý bảng kê mua vào / bán ra (HKD & Công ty), đối chiếu và xuất Excel.",
-    version: "2.2.0",
+    version: "2.2.1",
     category: "ledger",
     status: "active",
     icon: FileSpreadsheet,
@@ -78,7 +78,7 @@ export const TOOLS: ToolDefinition[] = [
     name: "VPCC Invoice OCR",
     description:
       "Nhận dạng hợp đồng công chứng / CCCD bằng Gemini AI, chỉnh sửa hồ sơ và xuất Excel MISA.",
-    version: "1.2.0",
+    version: "1.2.1",
     category: "invoice",
     status: "active",
     icon: ScanLine,

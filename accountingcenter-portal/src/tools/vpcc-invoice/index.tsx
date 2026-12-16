@@ -87,17 +87,41 @@ export default function VpccInvoiceTool() {
   const [previewItems, setPreviewItems] = useState<InvoiceItem[]>([])
 
   // Load Case from URL (?case=...)
+  const urlCaseId = searchParams.get("case")
+  const activeCaseIdRef = useRef<string | null>(null)
+
   useEffect(() => {
-    const cid = searchParams.get("case")
-    if (!cid || cid === activeCaseId) return
-    getCase<VpccCaseData>(cid).then((c) => {
+    if (!urlCaseId || urlCaseId === activeCaseIdRef.current) return
+    let cancelled = false
+    getCase<VpccCaseData>(urlCaseId).then((c) => {
+      if (cancelled) return
       if (c && c.toolId === "vpcc-invoice") {
         setItems(c.data.items ?? [])
+        activeCaseIdRef.current = c.id
         setActiveCaseId(c.id)
         setDirty(false)
       }
     })
-  }, [searchParams, activeCaseId])
+    return () => {
+      cancelled = true
+    }
+  }, [urlCaseId])
+
+  const resetDossierForm = useCallback(() => {
+    setName("")
+    setCccd("")
+    setAddress("")
+    setCompanyName("")
+    setCompanyTaxCode("")
+    setCompanyAddress("")
+    setContractTypeDesc("")
+    setServiceFeeQty(1)
+    setLineItems([])
+    setImagePreview(null)
+    setRawBase64(null)
+    setHasExtractedData(false)
+    setCandidateParties([])
+  }, [])
 
   const updateItems = (updater: (prev: InvoiceItem[]) => InvoiceItem[]) => {
     setItems(updater)
@@ -368,19 +392,7 @@ export default function VpccInvoiceTool() {
     toast.success(`Đã thêm "${finalDisplayName}" vào hàng đợi.`)
 
     // Reset form for next dossier
-    setName("")
-    setCccd("")
-    setAddress("")
-    setCompanyName("")
-    setCompanyTaxCode("")
-    setCompanyAddress("")
-    setContractTypeDesc("")
-    setServiceFeeQty(1)
-    setLineItems([])
-    setImagePreview(null)
-    setRawBase64(null)
-    setHasExtractedData(false)
-    setCandidateParties([])
+    resetDossierForm()
   }
 
   function handleExportExcel(targetItems?: InvoiceItem[]) {
@@ -449,21 +461,26 @@ export default function VpccInvoiceTool() {
         getData={() => ({ items })}
         onLoad={(c: ToolCase<VpccCaseData>) => {
           setItems(c.data.items ?? [])
+          activeCaseIdRef.current = c.id
           setActiveCaseId(c.id)
           setDirty(false)
           setSearchParams({ case: c.id }, { replace: true })
           toast.success(`Đã mở Case "${c.name}"`)
         }}
         onSaved={(c) => {
+          activeCaseIdRef.current = c.id
           setActiveCaseId(c.id)
           setDirty(false)
           setSearchParams({ case: c.id }, { replace: true })
         }}
         onNew={() => {
+          activeCaseIdRef.current = null
           setItems([])
           setActiveCaseId(null)
           setDirty(false)
+          resetDossierForm()
           setSearchParams({}, { replace: true })
+          toast.info("Đã tạo phiên làm việc mới.")
         }}
       />
 
@@ -489,7 +506,7 @@ export default function VpccInvoiceTool() {
         <StatCard label="Tổng gồm VAT" value={formatVND(stats.grandTotal)} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,4fr)_minmax(0,6fr)]">
         <ImageUploader
           imagePreview={imagePreview}
           rawBase64={rawBase64}

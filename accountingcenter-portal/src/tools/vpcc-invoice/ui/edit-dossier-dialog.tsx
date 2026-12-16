@@ -319,44 +319,47 @@ export function EditDossierDialog({ open, item, onOpenChange, onSave }: EditDoss
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Nội dung</TableHead>
-                    <TableHead className="w-16 text-right">SL</TableHead>
-                    <TableHead className="w-28 text-right">Đơn giá</TableHead>
-                    <TableHead className="w-28 text-right">Thành tiền</TableHead>
-                    <TableHead className="w-12 text-right" />
+                    <TableHead className="min-w-[220px] px-2">Nội dung</TableHead>
+                    <TableHead className="w-[72px] min-w-[72px] px-2 text-right">SL</TableHead>
+                    <TableHead className="w-[128px] min-w-[128px] px-2 text-right">Đơn giá</TableHead>
+                    <TableHead className="w-[110px] min-w-[110px] px-2 text-right">Thành tiền</TableHead>
+                    <TableHead className="w-10 px-2 text-right" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {lineItems.map((line, idx) => (
                     <TableRow key={line.id}>
-                      <TableCell>
-                        <Input
-                          className="h-8"
+                      <TableCell className="px-2 py-2 align-top whitespace-normal">
+                        <Textarea
+                          rows={2}
+                          className="min-h-8 resize-y py-1.5 text-sm leading-snug"
                           value={line.description}
                           onChange={(e) => updateLine(idx, { description: e.target.value })}
                         />
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-2 py-2 align-top">
                         <Input
                           type="number"
                           min={1}
-                          className="h-8 text-right tabular-nums"
+                          className="h-8 px-2 text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                           value={line.quantity}
                           onChange={(e) => updateLine(idx, { quantity: Number(e.target.value) || 0 })}
                         />
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="px-2 py-2 align-top">
                         <Input
                           type="number"
                           min={0}
                           step={10000}
-                          className="h-8 text-right tabular-nums"
+                          className="h-8 px-2 text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                           value={line.unitPrice}
                           onChange={(e) => updateLine(idx, { unitPrice: Number(e.target.value) || 0 })}
                         />
                       </TableCell>
-                      <TableCell className="text-right font-medium tabular-nums">{formatNumber(line.amount)}</TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="px-2 py-2 pt-3 text-right font-medium tabular-nums whitespace-nowrap">
+                        {formatNumber(line.amount)}
+                      </TableCell>
+                      <TableCell className="px-2 py-2 pt-2.5 text-right">
                         <Button
                           type="button"
                           size="icon-xs"

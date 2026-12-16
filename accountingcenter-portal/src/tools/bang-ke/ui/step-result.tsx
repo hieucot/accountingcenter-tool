@@ -81,9 +81,9 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
       } else {
         await downloadOne(target)
       }
-      toast.success(target === "both" ? "ÄÃ£ xuáº¥t 2 file Excel" : "ÄÃ£ xuáº¥t file Excel")
+      toast.success(target === "both" ? "Đã xuất 2 file Excel" : "Đã xuất file Excel")
     } catch (e) {
-      toast.error("Lá»—i xuáº¥t Excel: " + (e instanceof Error ? e.message : e))
+      toast.error("Lỗi xuất Excel: " + (e instanceof Error ? e.message : e))
     } finally {
       setBusy(null)
     }
@@ -168,12 +168,12 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
       {computed.error && (
         <Alert variant="destructive">
           <AlertTriangle />
-          <AlertTitle>Lá»—i xá»­ lÃ½</AlertTitle>
+          <AlertTitle>Lỗi xử lý</AlertTitle>
           <AlertDescription>{computed.error}</AlertDescription>
         </Alert>
       )}
 
-      {/* Bá»™ chuyá»ƒn BÃ¡n ra / Mua vÃ o khi náº¡p cáº£ 2 file */}
+      {/* Bộ chuyển Bán ra / Mua vào khi nạp cả 2 file */}
       {hasSales && hasPurch && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Tabs
@@ -185,15 +185,15 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
           >
             <TabsList>
               <TabsTrigger value="sales">
-                BÃ¡n ra
+                Bán ra
                 <Badge variant={salesMismatch ? "destructive" : "secondary"}>
-                  {salesMismatch ? `${salesMismatch} lá»‡ch` : "Khá»›p"}
+                  {salesMismatch ? `${salesMismatch} lệch` : "Khớp"}
                 </Badge>
               </TabsTrigger>
               <TabsTrigger value="purchase">
-                Mua vÃ o
+                Mua vào
                 <Badge variant={purchMismatch ? "destructive" : "secondary"}>
-                  {purchMismatch ? `${purchMismatch} lá»‡ch` : "Khá»›p"}
+                  {purchMismatch ? `${purchMismatch} lệch` : "Khớp"}
                 </Badge>
               </TabsTrigger>
             </TabsList>
@@ -201,33 +201,33 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
 
           <Button variant="outline" size="sm" onClick={() => download("both")} disabled={busy !== null}>
             {busy === "both" ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Download data-icon="inline-start" />}
-            Táº£i cáº£ 2 file (.xlsx)
+            Tải cả 2 file (.xlsx)
           </Button>
         </div>
       )}
 
-      {/* Tá»•ng quan BÃ¡n ra HKD */}
+      {/* Tổng quan Bán ra HKD */}
       {activeHkd && hkdSummary && (
         <Card>
           <CardHeader>
-            <CardTitle>Báº£ng kÃª BÃ¡n ra (Há»™ kinh doanh)</CardTitle>
+            <CardTitle>Bảng kê Bán ra (Hộ kinh doanh)</CardTitle>
             <CardDescription>
-              {activeHkd.reconRows.length.toLocaleString("vi-VN")} hÃ³a Ä‘Æ¡n Â· {activeHkd.detailRows.length.toLocaleString("vi-VN")} dÃ²ng hÃ ng
+              {activeHkd.reconRows.length.toLocaleString("vi-VN")} hóa đơn · {activeHkd.detailRows.length.toLocaleString("vi-VN")} dòng hàng
             </CardDescription>
             <CardAction>
               <Button onClick={() => download("sales")} disabled={busy !== null}>
                 {busy === "sales" ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Download data-icon="inline-start" />}
-                Táº£i file BÃ¡n ra (.xlsx)
+                Tải file Bán ra (.xlsx)
               </Button>
             </CardAction>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <Stat label="Tá»•ng doanh thu sau CK" value={money(hkdSummary.totalRev) + " Ä‘"} />
-              <Stat label="Sá»‘ hÃ³a Ä‘Æ¡n / dÃ²ng" value={`${activeHkd.reconRows.length} / ${activeHkd.detailRows.length}`} />
-              <Stat label="HÄ thay tháº¿ / Äang PH" value={`${activeHkd.counts.replaced} / ${activeHkd.counts.draft}`} />
+              <Stat label="Tổng doanh thu sau CK" value={money(hkdSummary.totalRev) + " đ"} />
+              <Stat label="Số hóa đơn / dòng" value={`${activeHkd.reconRows.length} / ${activeHkd.detailRows.length}`} />
+              <Stat label="HĐ thay thế / Đang PH" value={`${activeHkd.counts.replaced} / ${activeHkd.counts.draft}`} />
               <Stat
-                label="HÄ lá»‡ch sau xá»­ lÃ½"
+                label="HĐ lệch sau xử lý"
                 value={String(activeHkd.counts.mismatch)}
                 tone={activeHkd.counts.mismatch ? "bad" : "ok"}
               />
@@ -237,17 +237,17 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>MÃ£</TableHead>
-                    <TableHead>NgÃ nh nghá»</TableHead>
-                    <TableHead className="text-right">Sá»‘ dÃ²ng</TableHead>
+                    <TableHead>Mã</TableHead>
+                    <TableHead>Ngành nghề</TableHead>
+                    <TableHead className="text-right">Số dòng</TableHead>
                     <TableHead className="text-right">Doanh thu</TableHead>
-                    <TableHead className="text-right">Tá»· lá»‡</TableHead>
-                    <TableHead className="text-right">Thuáº¿ dá»± kiáº¿n</TableHead>
+                    <TableHead className="text-right">Tỷ lệ</TableHead>
+                    <TableHead className="text-right">Thuế dự kiến</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {[...hkdSummary.byCat].map(([code, s]) => {
-                    const meta = CAT_INFO[code] ?? { name: `NhÃ³m ngÃ nh ${code}`, rate: activeHkd.rateMeta[code] ?? null }
+                    const meta = CAT_INFO[code] ?? { name: `Nhóm ngành ${code}`, rate: activeHkd.rateMeta[code] ?? null }
                     return (
                       <TableRow key={code}>
                         <TableCell className="font-semibold">{code}</TableCell>
@@ -255,16 +255,16 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
                         <TableCell className="text-right tabular-nums">{s.count.toLocaleString("vi-VN")}</TableCell>
                         <TableCell className="text-right tabular-nums">{money(s.rev)}</TableCell>
                         <TableCell className="text-right tabular-nums">
-                          {meta.rate !== null ? (meta.rate * 100).toFixed(1) + "%" : "â€”"}
+                          {meta.rate !== null ? (meta.rate * 100).toFixed(1) + "%" : "—"}
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
-                          {meta.rate !== null ? money(s.rev * meta.rate) : "â€”"}
+                          {meta.rate !== null ? money(s.rev * meta.rate) : "—"}
                         </TableCell>
                       </TableRow>
                     )
                   })}
                   <TableRow className="bg-muted/40 font-semibold">
-                    <TableCell colSpan={3}>Tá»”NG Cá»˜NG</TableCell>
+                    <TableCell colSpan={3}>TỔNG CỘNG</TableCell>
                     <TableCell className="text-right tabular-nums">{money(hkdSummary.totalRev)}</TableCell>
                     <TableCell />
                     <TableCell className="text-right tabular-nums">
@@ -283,45 +283,45 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
         </Card>
       )}
 
-      {/* Tá»•ng quan VAT (BÃ¡n ra CÃ´ng ty / Mua vÃ o) */}
+      {/* Tổng quan VAT (Bán ra Công ty / Mua vào) */}
       {activeVat && (
         <Card>
           <CardHeader>
             <CardTitle>
               {activeDir === "sales"
-                ? "Báº£ng kÃª BÃ¡n ra (CÃ´ng ty)"
-                : `Báº£ng kÃª Mua vÃ o (${data.mode === "company" ? "CÃ´ng ty" : "HKD"})`}
+                ? "Bảng kê Bán ra (Công ty)"
+                : `Bảng kê Mua vào (${data.mode === "company" ? "Công ty" : "HKD"})`}
             </CardTitle>
             <CardDescription>
-              {activeVat.isCompany ? `Ká»³ ${activeVat.periodLabel}` : "Cháº¿ Ä‘á»™ HKD"} Â·{" "}
-              {activeVat.reconRows.length.toLocaleString("vi-VN")} hÃ³a Ä‘Æ¡n Â·{" "}
-              {activeVat.detailRows.length.toLocaleString("vi-VN")} dÃ²ng hÃ ng
+              {activeVat.isCompany ? `Kỳ ${activeVat.periodLabel}` : "Chế độ HKD"} ·{" "}
+              {activeVat.reconRows.length.toLocaleString("vi-VN")} hóa đơn ·{" "}
+              {activeVat.detailRows.length.toLocaleString("vi-VN")} dòng hàng
             </CardDescription>
             <CardAction>
               <Button onClick={() => download(activeDir)} disabled={busy !== null}>
                 {busy === activeDir ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Download data-icon="inline-start" />}
-                Táº£i file {activeDir === "sales" ? "BÃ¡n ra" : "Mua vÃ o"} (.xlsx)
+                Tải file {activeDir === "sales" ? "Bán ra" : "Mua vào"} (.xlsx)
               </Button>
             </CardAction>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <Stat label="Tiá»n hÃ ng (ká»³ nÃ y)" value={money(activeVat.sums.outTH) + " Ä‘"} />
-              <Stat label="Thuáº¿ GTGT (ká»³ nÃ y)" value={money(activeVat.sums.outTax) + " Ä‘"} />
-              <Stat label="Tá»•ng thanh toÃ¡n" value={money(activeVat.sums.outTH + activeVat.sums.outTax) + " Ä‘"} />
+              <Stat label="Tiền hàng (kỳ này)" value={money(activeVat.sums.outTH) + " đ"} />
+              <Stat label="Thuế GTGT (kỳ này)" value={money(activeVat.sums.outTax) + " đ"} />
+              <Stat label="Tổng thanh toán" value={money(activeVat.sums.outTH + activeVat.sums.outTax) + " đ"} />
               <Stat
-                label="HÄ lá»‡ch header"
+                label="HĐ lệch header"
                 value={String(activeVat.counts.mismatch)}
                 tone={activeVat.counts.mismatch ? "bad" : "ok"}
               />
-              <Stat label="Bá»‹ thay tháº¿ / Thay tháº¿" value={`${activeVat.counts.replaced} / ${activeVat.counts.replacing}`} />
+              <Stat label="Bị thay thế / Thay thế" value={`${activeVat.counts.replaced} / ${activeVat.counts.replacing}`} />
               {activeVat.isCompany && (
                 <Stat
-                  label="ÄÆ°a vá» ká»³ gá»‘c"
-                  value={`${activeVat.counts.outOfPeriod} HÄ (${money(activeVat.sums.origTH + activeVat.sums.origTax)} Ä‘)`}
+                  label="Đưa về kỳ gốc"
+                  value={`${activeVat.counts.outOfPeriod} HĐ (${money(activeVat.sums.origTH + activeVat.sums.origTax)} đ)`}
                 />
               )}
-              <Stat label="Tá»± cÃ¢n chá»‰nh" value={`${activeVat.adjustments.length} láº§n`} />
+              <Stat label="Tự cân chỉnh" value={`${activeVat.adjustments.length} lần`} />
               {(() => {
                 const diff =
                   activeVat.sums.outTH +
@@ -331,8 +331,8 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
                   activeVat.sums.hdPay
                 return (
                   <Stat
-                    label="ChÃªnh lá»‡ch tá»•ng so vá»›i header"
-                    value={money(diff) + " Ä‘"}
+                    label="Chênh lệch tổng so với header"
+                    value={money(diff) + " đ"}
                     tone={Math.abs(diff) < 1 ? "ok" : "bad"}
                   />
                 )
@@ -342,24 +342,24 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
             {activeVat.counts.unknownRel > 0 && (
               <Alert>
                 <AlertTriangle />
-                <AlertTitle>CÃ²n {activeVat.counts.unknownRel} HÄ thay tháº¿ chÆ°a rÃµ ká»³ gá»‘c</AlertTitle>
+                <AlertTitle>Còn {activeVat.counts.unknownRel} HĐ thay thế chưa rõ kỳ gốc</AlertTitle>
                 <AlertDescription>
-                  Há»‡ thá»‘ng Ä‘ang táº¡m tÃ­nh cÃ¡c hÃ³a Ä‘Æ¡n nÃ y lÃ  "cÃ¹ng ká»³". Báº¡n cÃ³ thá»ƒ quay láº¡i BÆ°á»›c 2 Ä‘á»ƒ chá»n ká»³ chÃ­nh xÃ¡c.
+                  Hệ thống đang tạm tính các hóa đơn này là "cùng kỳ". Bạn có thể quay lại Bước 2 để chọn kỳ chính xác.
                 </AlertDescription>
               </Alert>
             )}
 
             {(() => {
               const largeRoundAdj = activeVat.adjustments.filter(
-                (a) => a.type === "BÃ¹ lÃ m trÃ²n tiá»n hÃ ng" && Math.abs(a.amount) > 5
+                (a) => a.type === "Bù làm tròn tiền hàng" && Math.abs(a.amount) > 5
               )
               if (!largeRoundAdj.length) return null
               return (
                 <Alert>
                   <AlertTriangle />
-                  <AlertTitle>ÄÃ£ tá»± bÃ¹ tiá»n hÃ ng (&gt; 5Ä‘) cho {largeRoundAdj.length} hÃ³a Ä‘Æ¡n</AlertTitle>
+                  <AlertTitle>Đã tự bù tiền hàng (&gt; 5đ) cho {largeRoundAdj.length} hóa đơn</AlertTitle>
                   <AlertDescription>
-                    Tool Ä‘Ã£ tá»± Ä‘iá»u chá»‰nh dÃ²ng tiá»n hÃ ng lá»›n nháº¥t (trong ngÆ°á»¡ng â‰¤ 50.000Ä‘) Ä‘á»ƒ khá»›p Tá»•ng tiá»n chÆ°a thuáº¿. Xem chi tiáº¿t á»Ÿ tab Nháº­t kÃ½ cÃ¢n chá»‰nh.
+                    Tool đã tự điều chỉnh dòng tiền hàng lớn nhất (trong ngưỡng ≤ 50.000đ) để khớp Tổng tiền chưa thuế. Xem chi tiết ở tab Nhật ký cân chỉnh.
                   </AlertDescription>
                 </Alert>
               )
@@ -368,13 +368,13 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
         </Card>
       )}
 
-      {/* Báº£ng xem trÆ°á»›c dá»¯ liá»‡u */}
+      {/* Bảng xem trước dữ liệu */}
       {(activeVat || activeHkd) && (
         <Card>
           <CardHeader>
-            <CardTitle>Xem trÆ°á»›c dá»¯ liá»‡u trÆ°á»›c khi xuáº¥t Excel</CardTitle>
+            <CardTitle>Xem trước dữ liệu trước khi xuất Excel</CardTitle>
             <CardDescription>
-              Kiá»ƒm tra nhanh tá»«ng hÃ³a Ä‘Æ¡n Ä‘á»‘i chiáº¿u, dÃ²ng hÃ ng chi tiáº¿t hoáº·c nháº­t kÃ½ cÃ¡c dÃ²ng Ä‘Ã£ Ä‘Æ°á»£c tá»± cÃ¢n chá»‰nh.
+              Kiểm tra nhanh từng hóa đơn đối chiếu, dòng hàng chi tiết hoặc nhật ký các dòng đã được tự cân chỉnh.
             </CardDescription>
             <CardAction className="w-full sm:w-72">
               <InputGroup>
@@ -382,7 +382,7 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
                   <Search />
                 </InputGroupAddon>
                 <InputGroupInput
-                  placeholder="TÃ¬m sá»‘ HÄ, kÃ½ hiá»‡u, khÃ¡ch hÃ ng, hÃ ng..."
+                  placeholder="Tìm số HĐ, ký hiệu, khách hàng, hàng..."
                   value={query}
                   onChange={(e) => {
                     setQuery(e.target.value)
@@ -404,25 +404,25 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
                 <TabsList>
                   <TabsTrigger value="recon">
-                    Äá»‘i chiáº¿u HÄ
+                    Đối chiếu HĐ
                     <Badge variant="secondary">
                       {activeVat ? filteredReconVat.length : filteredReconHkd.length}
                     </Badge>
                   </TabsTrigger>
                   <TabsTrigger value="detail">
-                    Chi tiáº¿t dÃ²ng hÃ ng
+                    Chi tiết dòng hàng
                     <Badge variant="secondary">
                       {activeVat ? filteredDetailVat.length : filteredDetailHkd.length}
                     </Badge>
                   </TabsTrigger>
                   {activeVat && activeVat.origPeriodRows.length > 0 && (
                     <TabsTrigger value="orig">
-                      KÃª khai ká»³ gá»‘c
+                      Kê khai kỳ gốc
                       <Badge variant="secondary">{filteredOrigVat.length}</Badge>
                     </TabsTrigger>
                   )}
                   <TabsTrigger value="adj">
-                    Nháº­t kÃ½ cÃ¢n chá»‰nh
+                    Nhật ký cân chỉnh
                     <Badge variant="secondary">{filteredAdj.length}</Badge>
                   </TabsTrigger>
                 </TabsList>
@@ -431,9 +431,9 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
                   <div className="flex items-center gap-1">
                     {(
                       [
-                        ["all", "Táº¥t cáº£"],
-                        ["mismatch", "Chá»‰ HÄ lá»‡ch"],
-                        ["ok", "ÄÃ£ khá»›p"],
+                        ["all", "Tất cả"],
+                        ["mismatch", "Chỉ HĐ lệch"],
+                        ["ok", "Đã khớp"],
                       ] as const
                     ).map(([k, lbl]) => (
                       <Button
@@ -452,7 +452,7 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
                 )}
               </div>
 
-              {/* Tab 1: Äá»‘i chiáº¿u hÃ³a Ä‘Æ¡n */}
+              {/* Tab 1: Đối chiếu hóa đơn */}
               <TabsContent value="recon">
                 {activeVat ? (
                   <VatReconTable rows={filteredReconVat} limit={limit} onMore={() => setLimit(limit + PREVIEW_PAGE)} />
@@ -461,7 +461,7 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
                 ) : null}
               </TabsContent>
 
-              {/* Tab 2: Chi tiáº¿t dÃ²ng hÃ ng */}
+              {/* Tab 2: Chi tiết dòng hàng */}
               <TabsContent value="detail">
                 {activeVat ? (
                   <VatDetailTable rows={filteredDetailVat} limit={limit} onMore={() => setLimit(limit + PREVIEW_PAGE)} />
@@ -470,18 +470,18 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
                 ) : null}
               </TabsContent>
 
-              {/* Tab: KÃª khai ká»³ gá»‘c (náº¿u cÃ³) */}
+              {/* Tab: Kê khai kỳ gốc (nếu có) */}
               {activeVat && activeVat.origPeriodRows.length > 0 && (
                 <TabsContent value="orig">
                   <VatDetailTable rows={filteredOrigVat} showOrigPeriod limit={limit} onMore={() => setLimit(limit + PREVIEW_PAGE)} />
                 </TabsContent>
               )}
 
-              {/* Tab: Nháº­t kÃ½ cÃ¢n chá»‰nh */}
+              {/* Tab: Nhật ký cân chỉnh */}
               <TabsContent value="adj">
                 {filteredAdj.length === 0 ? (
                   <div className="rounded-md border border-dashed py-8 text-center text-sm text-muted-foreground">
-                    KhÃ´ng cÃ³ Ä‘iá»u chá»‰nh tá»± Ä‘á»™ng nÃ o.
+                    Không có điều chỉnh tự động nào.
                   </div>
                 ) : (
                   <>
@@ -489,10 +489,10 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead className="w-36">HÃ³a Ä‘Æ¡n</TableHead>
-                            <TableHead className="w-48">Loáº¡i cÃ¢n chá»‰nh</TableHead>
-                            <TableHead>Ná»™i dung</TableHead>
-                            <TableHead className="w-32 text-right">Sá»‘ tiá»n</TableHead>
+                            <TableHead className="w-36">Hóa đơn</TableHead>
+                            <TableHead className="w-48">Loại cân chỉnh</TableHead>
+                            <TableHead>Nội dung</TableHead>
+                            <TableHead className="w-32 text-right">Số tiền</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -514,7 +514,7 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
                     {filteredAdj.length > limit && (
                       <div className="pt-3 text-center">
                         <Button variant="outline" size="sm" onClick={() => setLimit(limit + PREVIEW_PAGE)}>
-                          Hiá»‡n thÃªm ({filteredAdj.length - limit} dÃ²ng)
+                          Hiện thêm ({filteredAdj.length - limit} dòng)
                         </Button>
                       </div>
                     )}

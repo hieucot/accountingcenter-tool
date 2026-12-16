@@ -7,7 +7,7 @@ import {
 import type { CandidateParty, ExtractedDossier } from "./types"
 
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
-const CANDIDATE_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"] as const
+const CANDIDATE_MODELS = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite"] as const
 
 interface GeminiResponse {
   candidates?: Array<{
@@ -98,8 +98,14 @@ async function callWithFailover(opts: {
       } catch (err) {
         if ((err as Error).name === "AbortError") throw err
         const errorObj = err as Error & { status?: number }
-        lastError = errorObj
         const status = errorObj.status ?? 0
+        if (status === 400 || status === 401 || status === 403) {
+          throw errorObj
+        }
+        // Preserve the first meaningful error (e.g. 429/503) if fallback models return 404/unavailable.
+        if (!lastError || status !== 404) {
+          lastError = errorObj
+        }
         if (attempt < 2 && isRetryableStatus(status, errorObj.message)) {
           await new Promise((r) => setTimeout(r, 500 * attempt))
           continue

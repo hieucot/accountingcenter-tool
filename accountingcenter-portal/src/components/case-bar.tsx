@@ -110,7 +110,12 @@ export function CaseBar<T>({
           <select
             value={activeId ?? ""}
             onChange={(e) => {
-              const found = cases.find((c) => c.id === e.target.value)
+              const val = e.target.value
+              if (!val) {
+                onNew()
+                return
+              }
+              const found = cases.find((c) => c.id === val)
               if (found) onLoad(found as ToolCase<T>)
             }}
             className={cn(
