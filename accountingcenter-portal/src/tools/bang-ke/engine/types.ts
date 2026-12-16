@@ -36,6 +36,7 @@ export interface PeriodOverride {
 export type FindingKind =
   | "replace-period"
   | "mismatch"
+  | "round-adjust"
   | "tax-rate"
   | "category"
   | "draft"

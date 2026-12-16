@@ -101,7 +101,7 @@ export function CaseBar<T>({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-3">
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3">
         <div className="flex items-center gap-2 text-sm font-medium">
           <FolderOpen className="size-4 text-muted-foreground" />
           <span className="hidden sm:inline">Case:</span>
@@ -114,7 +114,7 @@ export function CaseBar<T>({
               if (found) onLoad(found as ToolCase<T>)
             }}
             className={cn(
-              "h-8 w-full min-w-0 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              "h-8 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             )}
           >
             <option value="">— Phiên làm việc mới —</option>

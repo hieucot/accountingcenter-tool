@@ -42,6 +42,64 @@ describe("vat ledger", () => {
     expect(r.counts.mismatch).toBe(0)
   })
 
+  it("làm tròn thành tiền và bù làm tròn khớp header (bao gồm lệch -6đ trên HĐ nhiều dòng)", () => {
+    const f = vat([
+      ["C26T", 21, d(5, 10), "A", "0100", "Hàng 1", "8%", 1000.4, 80, 1502, 120, 1622, "Hóa đơn gốc", null],
+      ["C26T", 21, d(5, 10), "A", "0100", "Hàng 2", "8%", 500.4, 40, null, null, null, "Hóa đơn gốc", null],
+    ])
+    const r = processVatLedger(f, { isCompany: true, direction: "purchase", period })
+    expect(r.sums.outTH).toBe(1502)
+    expect(r.detailRows.map((x) => x.tt)).toEqual([1002, 500])
+    expect(r.adjustments.map((a) => a.type)).toContain("Bù làm tròn tiền hàng")
+    expect(r.counts.mismatch).toBe(0)
+
+    // Mô phỏng đúng mẫu HĐ C25THL/10 (24 dòng: tổng dòng = 22.392.599, tổng header = 22.392.593 -> lệch -6đ)
+    const sampleLines: [number, number][] = [
+      [1361111, 108889], [518519, 41482], [666667, 53333], [1018519, 81482],
+      [79630, 6370], [2074074, 165926], [305556, 24444], [194444, 15556],
+      [5534727, 442778], [81019, 6482], [176389, 14111], [237037, 18963],
+      [1293981, 103518], [2555556, 204444], [139352, 11148], [59259, 4741],
+      [899537, 71963], [950000, 76000], [1775000, 142000], [74074, 5926],
+      [1342593, 107407], [203704, 16296], [259259, 20741], [592592, 47407],
+    ]
+    const fSample = buildLedgerFile(
+      "sample.xlsx",
+      [
+        VAT_HDR,
+        ...sampleLines.map(([tt, tax], idx) => [
+          "C25THL", 10, d(30, 10), "PHÚ TÀI LỘC", "3604000618", `Hàng ${idx + 1}`, "8%",
+          tt, tax, idx === 0 ? 22392593 : null, idx === 0 ? 1791407 : null, idx === 0 ? 24184000 : null,
+          "Hóa đơn mới", null,
+        ]),
+      ],
+      VAT_PURCH_SCHEMA
+    )
+    const rSample = processVatLedger(fSample, { isCompany: true, direction: "purchase", period })
+    expect(rSample.sums.outTH).toBe(22392593)
+    expect(rSample.sums.outTax).toBe(1791407)
+    expect(rSample.counts.mismatch).toBe(0)
+    expect(rSample.adjustments).toHaveLength(1)
+    expect(rSample.adjustments[0].amount).toBe(-6)
+    expect(rSample.findings.some((x) => x.kind === "round-adjust" && x.severity === "warn")).toBe(true)
+
+    // Bù làm tròn tiền hàng đến 50.000đ kèm cảnh báo; vượt 50.000đ thì không tự bù và báo mismatch
+    const f45k = vat([
+      ["C26T", 22, d(5, 10), "A", "0100", "Hàng A", "8%", 1000000, 80000, 1045000, 80000, 1125000, "Hóa đơn gốc", null],
+    ])
+    const r45k = processVatLedger(f45k, { isCompany: true, direction: "purchase", period })
+    expect(r45k.sums.outTH).toBe(1045000)
+    expect(r45k.counts.mismatch).toBe(0)
+    expect(r45k.findings.some((x) => x.kind === "round-adjust" && x.severity === "warn")).toBe(true)
+
+    const f60k = vat([
+      ["C26T", 23, d(5, 10), "A", "0100", "Hàng A", "8%", 1000000, 80000, 1060000, 80000, 1140000, "Hóa đơn gốc", null],
+    ])
+    const r60k = processVatLedger(f60k, { isCompany: true, direction: "purchase", period })
+    expect(r60k.sums.outTH).toBe(1000000)
+    expect(r60k.counts.mismatch).toBe(1)
+    expect(r60k.findings.some((x) => x.kind === "mismatch")).toBe(true)
+  })
+
   it("CKTM dương được đổi dấu âm", () => {
     const f = vat([
       ["C26T", 3, d(5, 10), "A", "0100", "Hàng", "10%", 1000, 100, 900, 90, 990, "Hóa đơn gốc", null],

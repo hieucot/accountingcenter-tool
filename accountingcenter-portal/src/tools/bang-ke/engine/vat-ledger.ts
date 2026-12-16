@@ -309,7 +309,7 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
       const itemNotes = [...notesInv]
       if (ckLine > 0) itemNotes.push("CK dòng")
       items.push({
-        rawIdx, r, tenHang, dvt, sl: Number(rawSL) || 0, donGia: Number(rawDG) || 0, tt,
+        rawIdx, r, tenHang, dvt, sl: Number(rawSL) || 0, donGia: Number(rawDG) || 0, tt: roundHalfUp(tt),
         tsLabel: tsObj.label, tsRate: tsObj.rate, hasRateCell: rateCell !== null && rateCell !== "",
         tax: roundHalfUp(tax), notes: itemNotes,
       })
@@ -320,7 +320,7 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
       return up.includes("CHIẾT KHẤU") || up.includes("CKTM")
     }
 
-    // CKTM dương -> đổi dấu âm
+    // CKTM dương -> đổi dấu âm + bù làm tròn tiền hàng (≤ 50.000đ để khớp Tổng tiền chưa thuế)
     if (inv.hdTienHang !== null) {
       const curSumTH = items.reduce((s, it) => s + it.tt, 0)
       if (Math.abs(curSumTH - inv.hdTienHang) > 1) {
@@ -333,6 +333,25 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
             if ((m.tienHang ?? -1) >= 0) it.r[m.tienHang] = it.tt
             if ((m.tienThue ?? -1) >= 0) it.r[m.tienThue] = it.tax
           }
+        }
+      }
+      const afterCkTH = items.reduce((s, it) => s + it.tt, 0)
+      const remTH = roundHalfUp(inv.hdTienHang - afterCkTH)
+      if (remTH !== 0 && Math.abs(remTH) <= 50000 && items.length > 0) {
+        let maxIdx = 0
+        for (let k = 1; k < items.length; k++) if (Math.abs(items[k].tt) > Math.abs(items[maxIdx].tt)) maxIdx = k
+        const oldTT = items[maxIdx].tt
+        items[maxIdx].tt += remTH
+        items[maxIdx].notes.push(`Bù làm tròn tiền hàng (${remTH > 0 ? "+" : ""}${remTH}đ)`)
+        adj(inv, "Bù làm tròn tiền hàng", remTH, `${items[maxIdx].tenHang || "Dòng " + (maxIdx + 1)}: ${remTH > 0 ? "+" : ""}${remTH}đ`)
+        if ((m.tienHang ?? -1) >= 0) items[maxIdx].r[m.tienHang] = items[maxIdx].tt
+        if (Math.abs(remTH) > 5) {
+          findings.push({
+            id: `ra:${direction}:${inv.invKey}`, kind: "round-adjust", severity: "warn", needsDecision: false,
+            direction, invKey: inv.invKey, kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: isValidDate(inv.ngay) ? inv.ngay : null,
+            title: `Tự bù tiền hàng (${remTH > 0 ? "+" : ""}${remTH.toLocaleString()}đ) để khớp tổng chưa thuế`,
+            detail: `${items[maxIdx].tenHang || "Dòng " + (maxIdx + 1)}: ${oldTT.toLocaleString()} → ${items[maxIdx].tt.toLocaleString()} (tổng chưa thuế ${inv.hdTienHang.toLocaleString()}đ)`,
+          })
         }
       }
     }

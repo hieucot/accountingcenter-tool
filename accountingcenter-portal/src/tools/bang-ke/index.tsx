@@ -3,24 +3,24 @@ import { useSearchParams } from "react-router-dom"
 import { ArrowLeft, ArrowRight, Check } from "lucide-react"
 import { toast } from "sonner"
 
+import { CaseBar } from "@/components/case-bar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Separator } from "@/components/ui/separator"
 import { getCase, type ToolCase } from "@/lib/case-storage"
 import { cn } from "@/lib/utils"
 import { missingRequired } from "./engine/detect"
+import { periodLabel } from "./engine/period"
 import { schemaFor } from "./engine/schemas"
 import { caseTitle, newBangKe, useComputed, type BangKeData } from "./state"
-import { CaseBar } from "@/components/case-bar"
-import { StepMapping } from "./ui/step-mapping"
 import { StepResult } from "./ui/step-result"
 import { StepReview } from "./ui/step-review"
 import { StepUpload } from "./ui/step-upload"
 
 const STEPS = [
-  { title: "1. Nạp file & Kỳ", desc: "Chọn chế độ, kỳ và file Extool" },
-  { title: "2. Ánh xạ cột", desc: "Kiểm tra cột tự nhận diện" },
-  { title: "3. Rà soát cảnh báo", desc: "Xử lý HĐ thay thế, ngành nghề" },
-  { title: "4. Kết quả & Xuất Excel", desc: "Đối chiếu và tải file" },
+  { title: "1. Nạp file & Thiết lập", desc: "Chế độ, kỳ kê khai và file nguồn" },
+  { title: "2. Rà soát & Xử lý", desc: "Ánh xạ cột, HĐ thay thế, ngành nghề" },
+  { title: "3. Kết quả & Xuất Excel", desc: "Đối chiếu, xem trước và tải file" },
 ]
 
 export default function BangKeTool() {
@@ -35,7 +35,7 @@ export default function BangKeTool() {
     if (!cid || cid === activeCaseId) return
     getCase<BangKeData>(cid).then((c) => {
       if (c && c.toolId === "bang-ke") {
-        setData(c.data)
+        setData({ ...c.data, step: Math.min(Math.max(c.data.step ?? 0, 0), 2) })
         setActiveCaseId(c.id)
         setDirty(false)
       }
@@ -47,20 +47,22 @@ export default function BangKeTool() {
     setDirty(true)
   }
 
+  const step = Math.min(Math.max(data.step ?? 0, 0), 2)
   const hasFile = Boolean(data.sales || data.purchase)
   const missingSales = data.sales ? missingRequired(schemaFor(data.mode, "sales"), data.sales.mapping) : []
   const missingPurch = data.purchase ? missingRequired(schemaFor(data.mode, "purchase"), data.purchase.mapping) : []
   const hasMissingCols = missingSales.length > 0 || missingPurch.length > 0
 
-  const computed = useComputed(data, hasFile && !hasMissingCols && data.step >= 2)
+  const computed = useComputed(data, hasFile && !hasMissingCols && step >= 1)
   const todoCount = computed
-    ? computed.findings.filter((f) =>
-        f.needsDecision &&
-        (f.kind === "replace-period"
-          ? !data.overrides[f.direction]?.[f.invKey!]
-          : f.kind === "category"
-            ? !data.catOverrides[f.productKey!]
-            : true)
+    ? computed.findings.filter(
+        (f) =>
+          f.needsDecision &&
+          (f.kind === "replace-period"
+            ? !data.overrides[f.direction]?.[f.invKey!]
+            : f.kind === "category"
+              ? !data.catOverrides[f.productKey!]
+              : true)
       ).length
     : 0
 
@@ -71,13 +73,14 @@ export default function BangKeTool() {
     }
     if (target >= 2 && hasMissingCols) {
       toast.error("Vẫn còn cột bắt buộc chưa được ánh xạ ở Bước 2.")
+      update({ step: 1 })
       return
     }
-    update({ step: target })
+    update({ step: Math.min(Math.max(target, 0), 2) })
   }
 
   function handleLoadCase(c: ToolCase<BangKeData>) {
-    setData(c.data)
+    setData({ ...c.data, step: Math.min(Math.max(c.data.step ?? 0, 0), 2) })
     setActiveCaseId(c.id)
     setDirty(false)
     setSearchParams({ case: c.id }, { replace: true })
@@ -96,6 +99,9 @@ export default function BangKeTool() {
     setDirty(false)
     setSearchParams({}, { replace: true })
   }
+
+  const salesCount = data.sales ? Math.max(0, data.sales.rawRows.length - data.sales.headerRowIdx - 1) : 0
+  const purchCount = data.purchase ? Math.max(0, data.purchase.rawRows.length - data.purchase.headerRowIdx - 1) : 0
 
   return (
     <div className="flex flex-col gap-4">
@@ -119,30 +125,33 @@ export default function BangKeTool() {
         onNew={handleNewCase}
       />
 
-      {/* Stepper */}
-      <div className="grid gap-2 sm:grid-cols-4">
+      {/* Stepper 3 bước */}
+      <div className="grid gap-2 sm:grid-cols-3">
         {STEPS.map((s, idx) => {
-          const active = data.step === idx
-          const done = data.step > idx
+          const active = step === idx
+          const done = step > idx
           return (
             <button
               key={s.title}
               type="button"
               onClick={() => goStep(idx)}
               className={cn(
-                "flex flex-col gap-0.5 rounded-xl border p-3 text-left transition-colors",
+                "flex flex-col gap-0.5 rounded-lg border p-3 text-left transition-colors",
                 active ? "border-primary bg-primary/5" : "hover:bg-muted/50",
                 done && "border-emerald-500/40"
               )}
             >
               <div className="flex items-center justify-between gap-2 text-sm font-medium">
                 <span>{s.title}</span>
-                {done && <Check className="size-4 text-emerald-600" />}
-                {idx === 2 && computed && todoCount > 0 && (
-                  <Badge variant="destructive" className="h-5 px-1.5 text-xs">
-                    {todoCount}
-                  </Badge>
-                )}
+                <span className="flex items-center gap-1">
+                  {idx === 1 && hasFile && hasMissingCols && (
+                    <Badge variant="destructive">Thiếu cột</Badge>
+                  )}
+                  {idx === 1 && computed && todoCount > 0 && (
+                    <Badge variant="destructive">{todoCount}</Badge>
+                  )}
+                  {done && <Check className="size-4 text-emerald-600" />}
+                </span>
               </div>
               <span className="text-xs text-muted-foreground">{s.desc}</span>
             </button>
@@ -150,20 +159,54 @@ export default function BangKeTool() {
         })}
       </div>
 
-      {/* Step Content */}
-      {data.step === 0 && <StepUpload data={data} update={update} />}
-      {data.step === 1 && <StepMapping data={data} update={update} />}
-      {data.step === 2 && computed && <StepReview data={data} computed={computed} update={update} />}
-      {data.step === 3 && computed && <StepResult data={data} computed={computed} />}
+      {/* Thanh tóm tắt ngữ cảnh luôn hiển thị */}
+      {(hasFile || data.customer.trim()) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs">
+          <span className="font-medium text-foreground">{data.customer.trim() || "Khách hàng chưa đặt tên"}</span>
+          <Separator orientation="vertical" className="h-3.5" />
+          <Badge variant="outline">{data.mode === "company" ? "Công ty (GTGT)" : "Hộ kinh doanh"}</Badge>
+          <Badge variant="secondary">{periodLabel(data.period)}</Badge>
+          {data.sales && (
+            <Badge variant="outline">Bán ra: {salesCount.toLocaleString("vi-VN")} dòng</Badge>
+          )}
+          {data.purchase && (
+            <Badge variant="outline">Mua vào: {purchCount.toLocaleString("vi-VN")} dòng</Badge>
+          )}
+          <div className="ml-auto flex items-center gap-1.5">
+            {hasMissingCols ? (
+              <Badge variant="destructive">Còn thiếu cột bắt buộc</Badge>
+            ) : computed && todoCount > 0 ? (
+              <Badge variant="default">Cần quyết định: {todoCount}</Badge>
+            ) : hasFile ? (
+              <Badge variant="secondary">Sẵn sàng xuất</Badge>
+            ) : null}
+          </div>
+        </div>
+      )}
 
-      {/* Footer Nav */}
-      <div className="flex items-center justify-between border-t pt-4">
-        <Button variant="outline" disabled={data.step === 0} onClick={() => goStep(data.step - 1)}>
-          <ArrowLeft /> Quay lại
+      {/* Nội dung bước */}
+      {step === 0 && <StepUpload data={data} update={update} />}
+      {step === 1 && (
+        <StepReview
+          data={data}
+          computed={computed}
+          hasMissingCols={hasMissingCols}
+          update={update}
+          onGoResult={() => goStep(2)}
+        />
+      )}
+      {step === 2 && computed && <StepResult data={data} computed={computed} />}
+
+      {/* Điều hướng dưới trang */}
+      <Separator />
+      <div className="flex items-center justify-between">
+        <Button variant="outline" disabled={step === 0} onClick={() => goStep(step - 1)}>
+          <ArrowLeft data-icon="inline-start" /> Quay lại
         </Button>
-        {data.step < 3 && (
-          <Button onClick={() => goStep(data.step + 1)}>
-            Tiếp tục <ArrowRight />
+        {step < 2 && (
+          <Button onClick={() => goStep(step + 1)}>
+            {step === 0 ? "Tiếp tục rà soát" : "Xem kết quả & Xuất Excel"}
+            <ArrowRight data-icon="inline-end" />
           </Button>
         )}
       </div>

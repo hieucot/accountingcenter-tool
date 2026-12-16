@@ -34,7 +34,7 @@ export const TOOLS: ToolDefinition[] = [
     name: "Xử lý Bảng Kê Hóa Đơn",
     description:
       "Xử lý bảng kê mua vào / bán ra (HKD & Công ty), đối chiếu và xuất Excel.",
-    version: "2.0.0",
+    version: "2.1.0",
     category: "ledger",
     status: "active",
     icon: FileSpreadsheet,
