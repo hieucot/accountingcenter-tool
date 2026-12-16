@@ -3,6 +3,7 @@ import { Eye, FileText } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { CopyText, SortableHead, useSort, type SortAccessors } from "@/components/data-table"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { hasPendingRename } from "../engine/parser"
@@ -14,6 +15,13 @@ const STATUS_MAP: Record<TaxRecord["status"], { label: string; variant: "default
   DA_DOI: { label: "Đã đổi", variant: "outline" },
   LOI_HTML: { label: "Lỗi HTML", variant: "destructive" },
   LOI_XML: { label: "Lỗi XML", variant: "destructive" },
+}
+
+const TAX_SORT: SortAccessors<TaxRecord> = {
+  category: (r) => r.category,
+  oldName: (r) => r.oldName,
+  summary: (r) => r.summary,
+  status: (r) => STATUS_MAP[r.status].label,
 }
 
 export function TaxTable({
@@ -31,23 +39,25 @@ export function TaxTable({
   onChangeName: (id: string, newName: string) => void
   onPreview: (rec: TaxRecord) => void
 }) {
+  const { sorted, sort, toggle } = useSort(records, TAX_SORT)
+  const head = { sort, onToggle: toggle }
   return (
-    <Table>
+    <Table sticky maxHeight="max-h-[65vh]">
       <TableHeader>
         <TableRow>
           <TableHead className="w-10">
             <Checkbox checked={allChecked} onCheckedChange={(v) => onToggleAll(Boolean(v))} aria-label="Chọn tất cả" />
           </TableHead>
-          <TableHead className="w-20">Loại</TableHead>
-          <TableHead>Tên hiện tại</TableHead>
+          <SortableHead label="Loại" sortKey="category" className="w-20" {...head} />
+          <SortableHead label="Tên hiện tại" sortKey="oldName" {...head} />
           <TableHead className="min-w-72">Tên mới đề xuất (có thể sửa tay)</TableHead>
-          <TableHead>Thông tin trích xuất</TableHead>
-          <TableHead className="w-28">Trạng thái</TableHead>
+          <SortableHead label="Thông tin trích xuất" sortKey="summary" {...head} />
+          <SortableHead label="Trạng thái" sortKey="status" className="w-28" {...head} />
           <TableHead className="w-28 text-right">Thao tác</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {records.map((rec) => {
+        {sorted.map((rec) => {
           const st = STATUS_MAP[rec.status]
           const pdfCount = rec.companionPdfs?.length ?? 0
           return (
@@ -64,24 +74,26 @@ export function TaxTable({
                   {rec.category}
                 </Badge>
               </TableCell>
-              <TableCell className="max-w-56 whitespace-normal font-mono text-xs">
-                <div className="break-all">{rec.oldName}</div>
+              <TableCell className="max-w-56 whitespace-normal tabular-nums">
+                <CopyText value={rec.oldName} label="tên file" wrap className="font-medium">
+                  {rec.oldName}
+                </CopyText>
                 {rec.relPath !== rec.oldName && (
-                  <div className="text-[11px] text-muted-foreground">{rec.relPath}</div>
+                  <div className="mt-0.5 break-all text-xs text-muted-foreground">{rec.relPath}</div>
                 )}
               </TableCell>
               <TableCell>
                 {rec.category === "ERR" ? (
-                  <span className="text-xs text-destructive">{rec.note}</span>
+                  <span className="text-sm text-destructive">{rec.note}</span>
                 ) : (
                   <div className="flex flex-col gap-1">
                     <Input
-                      className="h-8 font-mono text-xs"
+                      className="h-8 text-sm tabular-nums"
                       value={rec.newName}
                       onChange={(e) => onChangeName(rec.id, e.target.value)}
                     />
                     {pdfCount > 0 && (
-                      <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                         <FileText className="size-3" /> +{pdfCount} PDF đi kèm
                         {hasPendingRename(rec) ? " (sẽ đổi tên cùng)" : ""}
                       </span>
@@ -89,8 +101,15 @@ export function TaxTable({
                   </div>
                 )}
               </TableCell>
-              <TableCell className="max-w-64 whitespace-normal text-xs text-muted-foreground">
+              <TableCell className="max-w-64 whitespace-normal text-muted-foreground">
                 {rec.summary}
+                {rec.meta?.mst && (
+                  <div className="mt-1 text-xs">
+                    <CopyText value={String(rec.meta.mst)} label="MST">
+                      MST {String(rec.meta.mst)}
+                    </CopyText>
+                  </div>
+                )}
               </TableCell>
               <TableCell>
                 <Badge variant={st.variant}>{st.label}</Badge>

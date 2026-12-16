@@ -1,3 +1,4 @@
+import { useEffect } from "react"
 import { Link, Outlet, useLocation } from "react-router-dom"
 
 import { AppSidebar } from "@/components/app-sidebar"
@@ -15,10 +16,15 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/s
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { getTool } from "@/registry/tools"
 
-function Crumbs() {
+const APP_TITLE = "Accounting Center Tools"
+
+function usePageLabel() {
   const { pathname } = useLocation()
   const toolId = pathname.startsWith("/tools/") ? pathname.split("/")[2] : null
-  const label = toolId ? getTool(toolId)?.name : pathname === "/cases" ? "Quản lý Case" : null
+  return toolId ? getTool(toolId)?.name ?? null : pathname === "/cases" ? "Quản lý Case" : null
+}
+
+function Crumbs({ label }: { label: string | null }) {
   return (
     <Breadcrumb>
       <BreadcrumbList>
@@ -29,7 +35,7 @@ function Crumbs() {
           <>
             <BreadcrumbSeparator />
             <BreadcrumbItem>
-              <BreadcrumbPage>{label}</BreadcrumbPage>
+              <BreadcrumbPage className="font-medium">{label}</BreadcrumbPage>
             </BreadcrumbItem>
           </>
         )}
@@ -39,6 +45,12 @@ function Crumbs() {
 }
 
 export function AppLayout() {
+  const label = usePageLabel()
+
+  useEffect(() => {
+    document.title = label ? `${label} — ${APP_TITLE}` : APP_TITLE
+  }, [label])
+
   return (
     <TooltipProvider>
       <SidebarProvider>
@@ -47,7 +59,7 @@ export function AppLayout() {
           <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
             <SidebarTrigger />
             <Separator orientation="vertical" className="h-4" />
-            <Crumbs />
+            <Crumbs label={label} />
             <div className="ml-auto">
               <CommandSearch />
             </div>

@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Check } from "lucide-react"
 import { toast } from "sonner"
 
 import { CaseBar } from "@/components/case-bar"
+import { PageHeader } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
@@ -105,14 +106,10 @@ export default function BangKeTool() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Xử lý Bảng Kê Hóa Đơn</h1>
-          <p className="text-sm text-muted-foreground">
-            Quy đổi file Extool / taihoadon.online sang bảng kê chuẩn, rà soát HĐ thay thế &amp; lệch tiền.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="Xử lý Bảng Kê Hóa Đơn"
+        description="Quy đổi file Extool / taihoadon.online sang bảng kê chuẩn, rà soát HĐ thay thế & lệch tiền."
+      />
 
       <CaseBar<BangKeData>
         toolId="bang-ke"
@@ -141,7 +138,7 @@ export default function BangKeTool() {
                 done && "border-emerald-500/40"
               )}
             >
-              <div className="flex items-center justify-between gap-2 text-sm font-medium">
+              <div className="flex items-center justify-between gap-2 text-sm font-semibold">
                 <span>{s.title}</span>
                 <span className="flex items-center gap-1">
                   {idx === 1 && hasFile && hasMissingCols && (

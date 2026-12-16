@@ -12,7 +12,8 @@ export function ToolPlaceholder({ name, source }: { name: string; source: string
         <CardDescription>Tool đang được migrate sang React + shadcn/ui.</CardDescription>
       </CardHeader>
       <CardContent className="text-sm text-muted-foreground">
-        Mã nguồn tham chiếu: <code>{source}</code>
+        Mã nguồn tham chiếu:{" "}
+        <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">{source}</code>
       </CardContent>
     </Card>
   )

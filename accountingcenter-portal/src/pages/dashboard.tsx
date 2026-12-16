@@ -2,6 +2,9 @@ import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { Pin, PinOff } from "lucide-react"
 
+import { PageHeader } from "@/components/page-header"
+import { PeriodOverview } from "@/components/period-overview"
+import { StatCard } from "@/components/stat-card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -35,15 +38,15 @@ export default function Dashboard() {
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
-        <p className="text-sm text-muted-foreground">Tất cả tool kế toán nội bộ tại một nơi.</p>
-      </div>
+      <PageHeader
+        title="Dashboard"
+        description="Tất cả công cụ kế toán nội bộ của Accounting Center tại một nơi."
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <Card size="sm"><CardHeader><CardDescription>Tổng số tool</CardDescription><CardTitle className="text-2xl">{TOOLS.length}</CardTitle></CardHeader></Card>
-        <Card size="sm"><CardHeader><CardDescription>Case đã lưu</CardDescription><CardTitle className="text-2xl">{cases.length}</CardTitle></CardHeader></Card>
-        <Card size="sm"><CardHeader><CardDescription>Tool đã ghim</CardDescription><CardTitle className="text-2xl">{pinned.length}</CardTitle></CardHeader></Card>
+        <StatCard label="Tổng số tool" value={TOOLS.length} />
+        <StatCard label="Case đã lưu" value={cases.length} />
+        <StatCard label="Tool đã ghim" value={pinned.length} />
       </div>
 
       <div className="flex flex-col gap-3">
@@ -83,16 +86,20 @@ export default function Dashboard() {
         {!tools.length && <p className="text-sm text-muted-foreground">Không có tool phù hợp.</p>}
       </div>
 
+      <PeriodOverview />
+
       <div className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Case gần đây</h2>
+        <h2 className="text-lg font-semibold tracking-tight">Case gần đây</h2>
         {cases.length === 0 ? (
           <p className="text-sm text-muted-foreground">Chưa có case nào được lưu.</p>
         ) : (
           <div className="grid gap-2">
             {cases.slice(0, 6).map((c) => (
-              <Link key={c.id} to={`/tools/${c.toolId}?case=${c.id}`} className="flex items-center justify-between rounded-lg border p-3 text-sm hover:bg-muted">
-                <span className="font-medium">{c.name}</span>
-                <span className="text-muted-foreground">{getTool(c.toolId)?.name} · {new Date(c.updatedAt).toLocaleString("vi-VN")}</span>
+              <Link key={c.id} to={`/tools/${c.toolId}?case=${c.id}`} className="flex items-center justify-between gap-4 rounded-lg border px-3.5 py-2.5 text-sm transition-colors hover:bg-muted/60">
+                <span className="truncate font-medium">{c.name}</span>
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                  {getTool(c.toolId)?.name} · {new Date(c.updatedAt).toLocaleString("vi-VN")}
+                </span>
               </Link>
             ))}
           </div>

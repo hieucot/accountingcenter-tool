@@ -22,12 +22,12 @@ const MA_TO_KHAI_MAP: Record<string, string> = {
   "842": "01-GTGT", "01/GTGT": "01-GTGT",
   "843": "02-GTGT", "02/GTGT": "02-GTGT",
   "422": "05-KK-TNCN", "864": "05-KK-TNCN", "05/KK-TNCN": "05-KK-TNCN",
-  "865": "05-QTT-TNCN", "05/QTT-TNCN": "05-QTT-TNCN",
-  "858": "03-TNDN", "03/TNDN": "03-TNDN",
+  "865": "05-QTT-TNCN", "953": "05-QTT-TNCN", "05/QTT-TNCN": "05-QTT-TNCN",
+  "858": "03-TNDN", "892": "03-TNDN", "03/TNDN": "03-TNDN",
   "854": "01A-TNDN", "855": "01B-TNDN",
   "111": "BC26-AC", "BC26/AC": "BC26-AC",
   "106": "TB01-AC", "TB01/AC": "TB01-AC",
-  "01/MBAI": "01-MBAI", "103": "01-MBAI",
+  "01/MBAI": "01-MBAI", "103": "01-MBAI", "464": "01-MBAI",
   "601": "BCTC-TT200", "602": "BCTC-TT133", "403": "BCTC-QD48", "685": "BCTC-TT133",
 }
 

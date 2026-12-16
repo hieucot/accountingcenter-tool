@@ -15,9 +15,11 @@ import {
 import { toast } from "sonner"
 
 import { CaseBar } from "@/components/case-bar"
+import { PageHeader } from "@/components/page-header"
+import { StatCard } from "@/components/stat-card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -352,62 +354,69 @@ export default function TaxXmlTool() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Quản lý XML Thuế</h1>
-          <p className="text-sm text-muted-foreground">
-            Đổi tên Giấy nộp thuế (<code>Ngày_GNT_Loại_TiềnTắt</code>), Tờ khai eTax/HTKK &amp; Xuất PDF chuẩn A4.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={handlePickDir}>
-            <FolderOpen /> Chọn thư mục (Đổi tên trực tiếp)
-          </Button>
-          <Button variant="outline" onClick={() => fileInputRef.current?.click()}>
-            <FileText /> Chọn file XML / PDF
-          </Button>
-          <Button variant={itaxReady ? "secondary" : "outline"} onClick={() => itaxInputRef.current?.click()}>
-            {itaxReady ? <Check /> : <BookOpen />}
-            {itaxReady ? "Đã nạp iTaxViewer" : "Nạp mẫu iTaxViewer"}
-          </Button>
-          <Button
-            variant="ghost"
-            disabled={!records.length}
-            onClick={() => {
-              setRecords([])
-              setFolderLabel("Chưa chọn thư mục")
-              setHasDirHandle(false)
-              setDirty(false)
-              toast.success("Đã làm mới danh sách.")
-            }}
-          >
-            <RotateCcw /> Bắt đầu lại
-          </Button>
-          <input
-            ref={fileInputRef} type="file" multiple accept=".xml,.pdf" className="hidden"
-            onChange={(e) => { if (e.target.files?.length) handleFileList(e.target.files); e.target.value = "" }}
-          />
-          <input
-            ref={itaxInputRef} type="file" multiple className="hidden"
-            {...({ webkitdirectory: "" } as React.InputHTMLAttributes<HTMLInputElement>)}
-            onChange={handleItaxDir}
-          />
-          <input
-            ref={mergeInputRef} type="file" accept=".xlsx" className="hidden"
-            onChange={async (e) => {
-              const f = e.target.files?.[0]
-              e.target.value = ""
-              if (!f) return
-              try {
-                const res = await mergeExcelAndExport(f, records)
-                toast.success(`Đã gộp ${res.oldCount} dòng cũ + ${res.newAdded} tờ khai mới (${res.total} bản ghi).`)
-              } catch (err) {
-                toast.error((err as Error).message)
-              }
-            }}
-          />
-        </div>
-      </div>
+      <PageHeader
+        title="Quản lý XML Thuế"
+        description={
+          <>
+            Đổi tên Giấy nộp thuế (
+            <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-foreground">
+              Ngày_GNT_Loại_TiềnTắt
+            </code>
+            ), Tờ khai eTax/HTKK &amp; Xuất PDF chuẩn A4.
+          </>
+        }
+        actions={
+          <>
+            <Button onClick={handlePickDir}>
+              <FolderOpen /> Chọn thư mục (Đổi tên trực tiếp)
+            </Button>
+            <Button variant="outline" onClick={() => fileInputRef.current?.click()}>
+              <FileText /> Chọn file XML / PDF
+            </Button>
+            <Button variant={itaxReady ? "secondary" : "outline"} onClick={() => itaxInputRef.current?.click()}>
+              {itaxReady ? <Check /> : <BookOpen />}
+              {itaxReady ? "Đã nạp iTaxViewer" : "Nạp mẫu iTaxViewer"}
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={!records.length}
+              onClick={() => {
+                setRecords([])
+                setFolderLabel("Chưa chọn thư mục")
+                setHasDirHandle(false)
+                setDirty(false)
+                toast.success("Đã làm mới danh sách.")
+              }}
+            >
+              <RotateCcw /> Bắt đầu lại
+            </Button>
+          </>
+        }
+      />
+
+      <input
+        ref={fileInputRef} type="file" multiple accept=".xml,.pdf" className="hidden"
+        onChange={(e) => { if (e.target.files?.length) handleFileList(e.target.files); e.target.value = "" }}
+      />
+      <input
+        ref={itaxInputRef} type="file" multiple className="hidden"
+        {...({ webkitdirectory: "" } as React.InputHTMLAttributes<HTMLInputElement>)}
+        onChange={handleItaxDir}
+      />
+      <input
+        ref={mergeInputRef} type="file" accept=".xlsx" className="hidden"
+        onChange={async (e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ""
+          if (!f) return
+          try {
+            const res = await mergeExcelAndExport(f, records)
+            toast.success(`Đã gộp ${res.oldCount} dòng cũ + ${res.newAdded} tờ khai mới (${res.total} bản ghi).`)
+          } catch (err) {
+            toast.error((err as Error).message)
+          }
+        }}
+      />
 
       <CaseBar<TaxCaseData>
         toolId="tax-xml"
@@ -441,34 +450,19 @@ export default function TaxXmlTool() {
 
       {/* Stats */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card size="sm">
-          <CardHeader>
-            <CardDescription>Tổng số file XML</CardDescription>
-            <CardTitle className="text-2xl">{records.length}</CardTitle>
-            <CardDescription className="truncate">{folderLabel}</CardDescription>
-          </CardHeader>
-        </Card>
-        <Card size="sm">
-          <CardHeader>
-            <CardDescription>Giấy nộp thuế (GNT)</CardDescription>
-            <CardTitle className="text-2xl">{stats.gntCount}</CardTitle>
-            <CardDescription>Tổng tiền: {formatMoney(stats.gntSum)} đ</CardDescription>
-          </CardHeader>
-        </Card>
-        <Card size="sm">
-          <CardHeader>
-            <CardDescription>Tờ khai &amp; Thông báo</CardDescription>
-            <CardTitle className="text-2xl">{stats.tk}</CardTitle>
-            <CardDescription>eTax / HTKK</CardDescription>
-          </CardHeader>
-        </Card>
-        <Card size="sm">
-          <CardHeader>
-            <CardDescription>Cần đổi tên / Lỗi</CardDescription>
-            <CardTitle className="text-2xl">{stats.pending}</CardTitle>
-            <CardDescription>{stats.err} file lỗi HTML/XML</CardDescription>
-          </CardHeader>
-        </Card>
+        <StatCard label="Tổng số file XML" value={records.length} hint={folderLabel} />
+        <StatCard
+          label="Giấy nộp thuế (GNT)"
+          value={stats.gntCount}
+          hint={`Tổng tiền: ${formatMoney(stats.gntSum)} đ`}
+        />
+        <StatCard label="Tờ khai & Thông báo" value={stats.tk} hint="eTax / HTKK" />
+        <StatCard
+          label="Cần đổi tên / Lỗi"
+          value={stats.pending}
+          hint={`${stats.err} file lỗi HTML/XML`}
+          tone={stats.err > 0 ? "bad" : "default"}
+        />
       </div>
 
       {/* Main Workspace Card */}
@@ -514,9 +508,9 @@ export default function TaxXmlTool() {
               )}
             >
               <UploadCloud className="size-10 text-muted-foreground" />
-              <div className="text-base font-medium">Kéo thả file XML / PDF vào đây hoặc chọn thư mục</div>
-              <p className="max-w-lg text-xs text-muted-foreground">
-                Dùng <strong>Chọn thư mục</strong> (Chrome / Edge) để đổi tên trực tiếp trên ổ cứng, hoặc kéo thả file để xem trước, xuất PDF và tải script đổi tên.
+              <div className="text-base font-semibold tracking-tight">Kéo thả file XML / PDF vào đây hoặc chọn thư mục</div>
+              <p className="max-w-lg text-sm text-muted-foreground">
+                Dùng <strong className="font-medium text-foreground">Chọn thư mục</strong> (Chrome / Edge) để đổi tên trực tiếp trên ổ cứng, hoặc kéo thả file để xem trước, xuất PDF và tải script đổi tên.
               </p>
               <Button size="sm" variant="outline" type="button" onClick={(e) => { e.stopPropagation(); handlePickDir() }}>
                 Mở thư mục ngay

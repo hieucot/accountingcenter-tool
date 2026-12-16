@@ -218,40 +218,42 @@ export function StepReview({
                     </div>
                   ) : (
                     <>
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead className="w-28">Phân loại</TableHead>
-                            <TableHead className="w-40">Hóa đơn / Nguồn</TableHead>
-                            <TableHead className="w-24">Ngày</TableHead>
-                            <TableHead>Nội dung</TableHead>
-                            <TableHead className="w-[300px]">Quyết định</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {decisionRows.slice(0, limit).map((f) => (
-                            <TableRow key={f.id}>
-                              <TableCell>
-                                <Badge variant={isTodo(f) ? "default" : "secondary"}>
-                                  {f.kind === "replace-period" ? "Thay thế" : "Ngành nghề"}
-                                </Badge>
-                              </TableCell>
-                              <TableCell className="font-medium">
-                                {f.kyHieu ? `${f.kyHieu} / ${f.soHD}` : "Danh mục SP"}
-                                <div className="text-xs font-normal text-muted-foreground">
-                                  {f.direction === "sales" ? "Bán ra" : "Mua vào"}
-                                </div>
-                              </TableCell>
-                              <TableCell>{fmtDateVN(f.ngay) || "—"}</TableCell>
-                              <TableCell className="whitespace-normal">
-                                <div className="font-medium">{f.title}</div>
-                                <div className="text-xs text-muted-foreground">{f.detail}</div>
-                              </TableCell>
-                              <TableCell className="whitespace-normal">{renderDecisionControl(f)}</TableCell>
+                      <div className="overflow-hidden rounded-lg border">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead className="w-28">Phân loại</TableHead>
+                              <TableHead className="w-40">Hóa đơn / Nguồn</TableHead>
+                              <TableHead className="w-24">Ngày</TableHead>
+                              <TableHead>Nội dung</TableHead>
+                              <TableHead className="w-[300px]">Quyết định</TableHead>
                             </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
+                          </TableHeader>
+                          <TableBody>
+                            {decisionRows.slice(0, limit).map((f) => (
+                              <TableRow key={f.id}>
+                                <TableCell>
+                                  <Badge variant={isTodo(f) ? "default" : "secondary"}>
+                                    {f.kind === "replace-period" ? "Thay thế" : "Ngành nghề"}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className="font-medium tabular-nums">
+                                  {f.kyHieu ? `${f.kyHieu} / ${f.soHD}` : "Danh mục SP"}
+                                  <div className="text-xs font-normal text-muted-foreground">
+                                    {f.direction === "sales" ? "Bán ra" : "Mua vào"}
+                                  </div>
+                                </TableCell>
+                                <TableCell className="tabular-nums">{fmtDateVN(f.ngay) || "—"}</TableCell>
+                                <TableCell className="whitespace-normal">
+                                  <div className="font-medium">{f.title}</div>
+                                  <div className="text-xs text-muted-foreground">{f.detail}</div>
+                                </TableCell>
+                                <TableCell className="whitespace-normal">{renderDecisionControl(f)}</TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
                       {decisionRows.length > limit && (
                         <div className="pt-3 text-center">
                           <Button variant="outline" size="sm" onClick={() => setLimit(limit + PAGE)}>
@@ -341,40 +343,42 @@ function InfoTable({ value, rows, emptyText }: { value: string; rows: Finding[];
         <div className="rounded-md border border-dashed py-6 text-center text-sm text-muted-foreground">{emptyText}</div>
       ) : (
         <>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-40">Hóa đơn</TableHead>
-                <TableHead className="w-24">Ngày</TableHead>
-                <TableHead>Chi tiết chênh lệch</TableHead>
-                <TableHead className="w-56">Hướng xử lý</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.slice(0, limit).map((f) => (
-                <TableRow key={f.id}>
-                  <TableCell className="font-medium">
-                    {f.kyHieu ? `${f.kyHieu} / ${f.soHD}` : "—"}
-                    <div className="text-xs font-normal text-muted-foreground">
-                      {f.direction === "sales" ? "Bán ra" : "Mua vào"}
-                    </div>
-                  </TableCell>
-                  <TableCell>{fmtDateVN(f.ngay) || "—"}</TableCell>
-                  <TableCell className="whitespace-normal">
-                    <div className="font-medium">{f.title}</div>
-                    <div className="text-xs text-muted-foreground">{f.detail}</div>
-                  </TableCell>
-                  <TableCell className="whitespace-normal text-xs text-muted-foreground">
-                    {f.kind === "draft"
-                      ? "Kiểm tra trạng thái phát hành trên cổng CQT."
-                      : f.kind === "round-adjust"
-                        ? "Đã tự bù vào dòng tiền hàng lớn nhất để khớp tổng chưa thuế. Kiểm tra lại nếu chênh lệch lớn."
-                        : "Kiểm tra số liệu gốc trên Extool hoặc xem ở tab Đối chiếu tại Bước 3."}
-                  </TableCell>
+          <div className="overflow-hidden rounded-lg border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-40">Hóa đơn</TableHead>
+                  <TableHead className="w-24">Ngày</TableHead>
+                  <TableHead>Chi tiết chênh lệch</TableHead>
+                  <TableHead className="w-56">Hướng xử lý</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {rows.slice(0, limit).map((f) => (
+                  <TableRow key={f.id}>
+                    <TableCell className="font-medium tabular-nums">
+                      {f.kyHieu ? `${f.kyHieu} / ${f.soHD}` : "—"}
+                      <div className="text-xs font-normal text-muted-foreground">
+                        {f.direction === "sales" ? "Bán ra" : "Mua vào"}
+                      </div>
+                    </TableCell>
+                    <TableCell className="tabular-nums">{fmtDateVN(f.ngay) || "—"}</TableCell>
+                    <TableCell className="whitespace-normal">
+                      <div className="font-medium">{f.title}</div>
+                      <div className="text-xs text-muted-foreground">{f.detail}</div>
+                    </TableCell>
+                    <TableCell className="whitespace-normal text-muted-foreground">
+                      {f.kind === "draft"
+                        ? "Kiểm tra trạng thái phát hành trên cổng CQT."
+                        : f.kind === "round-adjust"
+                          ? "Đã tự bù vào dòng tiền hàng lớn nhất để khớp tổng chưa thuế. Kiểm tra lại nếu chênh lệch lớn."
+                          : "Kiểm tra số liệu gốc trên Extool hoặc xem ở tab Đối chiếu tại Bước 3."}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
           {rows.length > limit && (
             <div className="pt-3 text-center">
               <Button variant="outline" size="sm" onClick={() => setLimit(limit + 100)}>

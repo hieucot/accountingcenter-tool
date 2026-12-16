@@ -37,11 +37,11 @@ function FileMapper({
       <label
         key={f.key}
         className={cn(
-          "flex flex-col gap-1.5 rounded-md border p-2.5 text-xs",
+          "flex flex-col gap-1.5 rounded-md border p-2.5 text-sm",
           bad ? "border-destructive bg-destructive/5" : "bg-background"
         )}
       >
-        <span className="font-medium">
+        <span className="text-xs font-medium text-muted-foreground">
           {f.label}
           {f.required && <span className="text-destructive"> *</span>}
         </span>

@@ -94,7 +94,7 @@ export function PreviewDialog({
     <Dialog open={record !== null} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex h-[90vh] w-[95vw] max-w-5xl flex-col gap-0 p-0">
         <DialogHeader className="flex-row items-center justify-between gap-2 border-b px-4 py-3">
-          <DialogTitle className="truncate text-base">{record?.newName}</DialogTitle>
+          <DialogTitle className="truncate">{record?.newName}</DialogTitle>
           <div className="flex items-center gap-2 pr-6">
             {!pdfUrl && (
               <>

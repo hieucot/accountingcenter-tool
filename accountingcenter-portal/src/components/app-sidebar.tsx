@@ -1,5 +1,5 @@
-import { NavLink, useLocation } from "react-router-dom"
-import { Calculator, LayoutDashboard, FolderArchive, Pin } from "lucide-react"
+import { Link, NavLink, useLocation } from "react-router-dom"
+import { LayoutDashboard, FolderArchive, Pin } from "lucide-react"
 
 import {
   Sidebar,
@@ -23,6 +23,12 @@ function NavItem({ to, icon: Icon, label, pinned }: { to: string; icon: React.El
   const active = to === "/" ? pathname === "/" : pathname.startsWith(to)
   return (
     <SidebarMenuItem>
+      {active && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-1.5 left-0 z-10 w-0.5 rounded-full bg-brand group-data-[collapsible=icon]:hidden"
+        />
+      )}
       <SidebarMenuButton isActive={active} tooltip={label} render={<NavLink to={to} />}>
         <Icon />
         <span>{label}</span>
@@ -38,16 +44,23 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader>
-        <div className="flex items-center gap-2 px-2 py-1.5">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <Calculator className="size-4" />
+      <SidebarHeader className="h-14 justify-center border-b border-sidebar-border/70 px-2 py-0">
+        <Link
+          to="/"
+          className="flex items-center gap-2.5 rounded-lg px-1.5 py-1 transition-colors hover:bg-sidebar-accent group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+        >
+          <img
+            src="/logo.png"
+            alt="Accounting Center"
+            className="size-8 shrink-0 rounded-md object-cover ring-1 ring-black/10 dark:ring-white/15"
+          />
+          <div className="grid min-w-0 leading-tight group-data-[collapsible=icon]:hidden">
+            <span className="truncate text-sm font-semibold tracking-tight text-sidebar-foreground">
+              Accounting Center Tools
+            </span>
+            <span className="truncate text-xs text-muted-foreground">Công cụ nội bộ</span>
           </div>
-          <div className="grid leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="text-sm font-semibold">Accounting Center</span>
-            <span className="text-xs text-muted-foreground">Tool nội bộ</span>
-          </div>
-        </div>
+        </Link>
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
