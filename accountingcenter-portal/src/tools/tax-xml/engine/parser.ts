@@ -322,9 +322,11 @@ export function parseToKhaiXml(doc: Document, fileName: string, rawXml: string, 
   const tbType = isTB ? detectNotificationType(rawXml) || "TB_CQT" : ""
 
   const ext = fileName.split(".").pop()?.toLowerCase() || "xml"
-  const proposedName = isTB
-    ? `${year}_${period}_${tbType}_${formCode}_${submitStatus}_${submitDate}.${ext}`
-    : `${year}_${period}_${formCode}_${submitStatus}_${submitDate}.${ext}`
+  const proposedName = !hasSig
+    ? fileName
+    : isTB
+      ? `${year}_${period}_${tbType}_${formCode}_${submitStatus}_${submitDate}.${ext}`
+      : `${year}_${period}_${formCode}_${submitStatus}_${submitDate}.${ext}`
 
   let gtgt: GtgtData | null = null
   if (!isTB && formCode === "01-GTGT") {
@@ -406,18 +408,20 @@ export function analyzeXmlContent(
     }
   }
 
+  const hasSig = hasDigitalSignature(rawXml)
   const isGnt = Boolean(doc.getElementsByTagName("CHUNGTU").length || doc.getElementsByTagName("CHUNGTU_HDR").length)
   const parsed = isGnt
     ? parseGntXml(doc, fileName, opts?.lastModified)
     : parseToKhaiXml(doc, fileName, rawXml, opts?.lastModified)
-  const alreadyOk = fileName === parsed.proposedName
+  const proposedName = hasSig ? parsed.proposedName : fileName
+  const alreadyOk = fileName === proposedName
 
   return {
     ...base,
-    newName: parsed.proposedName,
+    newName: proposedName,
     category: parsed.category,
     status: alreadyOk ? "DA_CHUAN" : "DOI_TEN",
-    note: alreadyOk ? "Tên file đã đúng chuẩn" : "Sẵn sàng đổi tên",
+    note: !hasSig ? "Chưa có chữ ký số — giữ nguyên tên gốc" : alreadyOk ? "Tên file đã đúng chuẩn" : "Sẵn sàng đổi tên",
     summary: parsed.summary,
     meta: parsed.meta,
     checked: !alreadyOk,

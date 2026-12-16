@@ -1,11 +1,18 @@
+import JSZip from "jszip"
 import { describe, expect, it } from "vitest"
 
 import { buildTongHopWorkbookBuffer } from "./export-tong-hop"
+import {
+  extractItaxEntriesFromZip,
+  isBuiltinCacheStale,
+  normalizeItaxEntries,
+} from "./itax-xslt"
 import {
   detectFormCode,
   detectGntTaxLabel,
   detectNotificationType,
   detectYearAndPeriod,
+  hasDigitalSignature,
   parsePeriodFromText,
   parseSubmitStatusFromText,
 } from "./parser"
@@ -71,5 +78,45 @@ describe("tax-xml helpers & parsers", () => {
     expect(res.count).toBe(1)
     expect(res.defaultYear).toBe(2026)
     expect(res.buffer.byteLength).toBeGreaterThan(2000)
+  })
+
+  it("hasDigitalSignature phân biệt XML có chữ ký và chưa ký", () => {
+    expect(hasDigitalSignature("<HSoThueDTu><HSoKhaiThue /></HSoThueDTu>")).toBe(false)
+    expect(hasDigitalSignature("<HSoThueDTu><Signature><SignatureValue>abc</SignatureValue></Signature></HSoThueDTu>")).toBe(true)
+    expect(hasDigitalSignature("<HSoThueDTu><ds:X509Certificate>MIIC</ds:X509Certificate></HSoThueDTu>")).toBe(true)
+  })
+
+  it("normalizeItaxEntries & extractItaxEntriesFromZip chuẩn hóa đường dẫn theo DMucTKhai.xml", async () => {
+    const normalized = normalizeItaxEntries([
+      { path: "iTaxViewer/Data/DMucTKhai.xml", content: "<DMuc />" },
+      { path: "iTaxViewer/Data/XSLT/01_GTGT.xsl", content: "<xsl />" },
+      { path: "iTaxViewer/Data/css/ihtkk.css", content: "body{}" },
+      { path: "iTaxViewer/iTaxViewer.exe", content: "bin" },
+    ])
+    expect(normalized.map((e) => e.path)).toEqual(["dmuctkhai.xml", "xslt/01_gtgt.xsl", "css/ihtkk.css"])
+
+    const zip = new JSZip()
+    zip.file("Data/DMucTKhai.xml", "<DMuc />")
+    zip.file("Data/css/ihtkk.css", "body{}")
+    zip.file("Data/readme.txt", "ignore")
+    const buf = await zip.generateAsync({ type: "arraybuffer" })
+    const extracted = await extractItaxEntriesFromZip(buf)
+    expect(extracted.map((e) => e.path)).toEqual(["dmuctkhai.xml", "css/ihtkk.css"])
+  })
+
+  it("isBuiltinCacheStale chỉ báo cũ với cache builtin có signature khác", () => {
+    expect(isBuiltinCacheStale(null, "etag|1|2")).toBe(false)
+    expect(
+      isBuiltinCacheStale({ source: "manual", signature: "old", fileCount: 10, updatedAt: "" }, "new")
+    ).toBe(false)
+    expect(
+      isBuiltinCacheStale({ source: "builtin", signature: "same", fileCount: 10, updatedAt: "" }, "same")
+    ).toBe(false)
+    expect(
+      isBuiltinCacheStale({ source: "builtin", signature: "same", fileCount: 10, updatedAt: "" }, "")
+    ).toBe(false)
+    expect(
+      isBuiltinCacheStale({ source: "builtin", signature: "old", fileCount: 10, updatedAt: "" }, "new")
+    ).toBe(true)
   })
 })

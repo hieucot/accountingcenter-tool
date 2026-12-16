@@ -4,10 +4,13 @@ import JSZip from "jszip"
 import {
   BookOpen,
   Check,
+  ChevronDown,
   Download,
+  FileArchive,
   FileSpreadsheet,
   FileText,
   FolderOpen,
+  FolderUp,
   Loader2,
   RotateCcw,
   UploadCloud,
@@ -21,16 +24,26 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { getCase, type ToolCase } from "@/lib/case-storage"
 import { cn } from "@/lib/utils"
 import { exportTongHopFromRecords, mergeExcelAndExport } from "./engine/export-tong-hop"
 import {
-  activateItaxFiles,
-  restoreItaxFromCache,
-  saveItaxCacheToDb,
-  type ItaxEntry,
+  ensureItaxInitialized,
+  getItaxStatus,
+  loadManualItaxFromFiles,
+  loadManualItaxFromZip,
+  resetItaxToBuiltin,
+  subscribeItaxStatus,
+  type ItaxStatus,
 } from "./engine/itax-xslt"
 import {
   analyzeXmlFile,
@@ -81,7 +94,7 @@ export default function TaxXmlTool() {
   const [filter, setFilter] = useState<TaxFilter>("ALL")
   const [search, setSearch] = useState("")
   const [recursive, setRecursive] = useState(true)
-  const [itaxReady, setItaxReady] = useState(false)
+  const [itaxStatus, setItaxStatus] = useState<ItaxStatus>(() => getItaxStatus())
   const [previewRec, setPreviewRec] = useState<TaxRecord | null>(null)
   const [busyBatch, setBusyBatch] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
@@ -91,10 +104,13 @@ export default function TaxXmlTool() {
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const itaxInputRef = useRef<HTMLInputElement>(null)
+  const itaxZipInputRef = useRef<HTMLInputElement>(null)
   const mergeInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    restoreItaxFromCache().then((ok) => ok && setItaxReady(true))
+    const unsub = subscribeItaxStatus(setItaxStatus)
+    ensureItaxInitialized().then(setItaxStatus)
+    return unsub
   }, [])
 
   useEffect(() => {
@@ -170,22 +186,33 @@ export default function TaxXmlTool() {
     if (!files.length) return
     try {
       toast.info("Đang đọc và lưu bộ mẫu iTaxViewer...")
-      const entries: ItaxEntry[] = []
-      for (const f of files) {
-        const rel = ((f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name).replace(/\\/g, "/")
-        const idx = rel.indexOf("/")
-        let sub = idx >= 0 ? rel.slice(idx + 1) : rel
-        if (/^data\//i.test(sub)) sub = sub.slice(5)
-        const low = sub.toLowerCase()
-        if (/\.(xml|xsl|xslt|css)$/.test(low)) entries.push({ path: low, content: await f.text() })
-      }
-      await activateItaxFiles(entries)
-      await saveItaxCacheToDb(entries)
-      setItaxReady(true)
-      toast.success(`Đã nạp & ghi nhớ bộ mẫu iTaxViewer (${entries.length} file)!`)
+      const st = await loadManualItaxFromFiles(files)
+      toast.success(`Đã nạp & ghi nhớ bộ mẫu thủ công (${st.fileCount} file)!`)
     } catch {
-      setItaxReady(false)
       toast.error("Chưa thấy DMucTKhai.xml trong thư mục đã chọn.")
+    }
+  }
+
+  async function handleItaxZip(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (!file) return
+    try {
+      toast.info("Đang giải nén bộ mẫu iTaxViewer từ .zip...")
+      const st = await loadManualItaxFromZip(file)
+      toast.success(`Đã nạp & ghi nhớ bộ mẫu thủ công (${st.fileCount} file)!`)
+    } catch {
+      toast.error("File .zip không hợp lệ hoặc thiếu DMucTKhai.xml.")
+    }
+  }
+
+  async function handleResetItax() {
+    try {
+      toast.info("Đang khôi phục bộ mẫu iTaxViewer mặc định của hệ thống...")
+      const st = await resetItaxToBuiltin()
+      toast.success(`Đã khôi phục bộ mẫu hệ thống (${st.fileCount} file).`)
+    } catch (err) {
+      toast.error((err as Error).message)
     }
   }
 
@@ -373,10 +400,45 @@ export default function TaxXmlTool() {
             <Button variant="outline" onClick={() => fileInputRef.current?.click()}>
               <FileText /> Chọn file XML / PDF
             </Button>
-            <Button variant={itaxReady ? "secondary" : "outline"} onClick={() => itaxInputRef.current?.click()}>
-              {itaxReady ? <Check /> : <BookOpen />}
-              {itaxReady ? "Đã nạp iTaxViewer" : "Nạp mẫu iTaxViewer"}
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button variant={itaxStatus.ready ? "secondary" : "outline"} disabled={itaxStatus.loading}>
+                    {itaxStatus.loading ? (
+                      <Loader2 className="animate-spin" />
+                    ) : itaxStatus.ready ? (
+                      <Check />
+                    ) : (
+                      <BookOpen />
+                    )}
+                    {itaxStatus.loading
+                      ? "Đang nạp mẫu iTax..."
+                      : itaxStatus.ready
+                        ? itaxStatus.source === "manual"
+                          ? "Mẫu iTax: Thủ công"
+                          : "Mẫu iTax: Hệ thống"
+                        : "Nạp mẫu iTaxViewer"}
+                    <ChevronDown className="size-3.5 opacity-70" />
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => itaxInputRef.current?.click()}>
+                  <FolderUp /> Nạp đè từ thư mục iTaxViewer...
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => itaxZipInputRef.current?.click()}>
+                  <FileArchive /> Nạp đè từ file .zip...
+                </DropdownMenuItem>
+                {(itaxStatus.source === "manual" || !itaxStatus.ready) && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={handleResetItax}>
+                      <RotateCcw /> Khôi phục mẫu mặc định
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button
               variant="ghost"
               disabled={!records.length}
@@ -402,6 +464,10 @@ export default function TaxXmlTool() {
         ref={itaxInputRef} type="file" multiple className="hidden"
         {...({ webkitdirectory: "" } as React.InputHTMLAttributes<HTMLInputElement>)}
         onChange={handleItaxDir}
+      />
+      <input
+        ref={itaxZipInputRef} type="file" accept=".zip" className="hidden"
+        onChange={handleItaxZip}
       />
       <input
         ref={mergeInputRef} type="file" accept=".xlsx" className="hidden"

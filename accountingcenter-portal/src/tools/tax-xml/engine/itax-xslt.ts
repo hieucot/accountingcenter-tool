@@ -1,4 +1,4 @@
-import "xslt-polyfill"
+import JSZip from "jszip"
 
 import { renderRecordA4Html } from "./a4-renderer"
 import type { TaxRecord } from "./types"
@@ -21,10 +21,32 @@ export interface ItaxEntry {
   content: string
 }
 
+export type ItaxSource = "builtin" | "manual"
+
+export interface ItaxMeta {
+  source: ItaxSource
+  signature?: string
+  fileCount: number
+  updatedAt: string
+}
+
+export interface ItaxStatus {
+  ready: boolean
+  loading: boolean
+  source: ItaxSource | null
+  fileCount: number
+  error: string | null
+}
+
 const ITAX_DB_NAME = "tk_itax_cache_v1"
 const ITAX_STORE = "files"
+const ITAX_META_KEY = "tk_itax_meta_v1"
 
 let itaxDataReady = false
+let itaxSource: ItaxSource | null = null
+let itaxFileCount = 0
+let initPromise: Promise<ItaxStatus> | null = null
+const statusListeners = new Set<(s: ItaxStatus) => void>()
 const itaxFileMap = new Map<string, string>()
 let itaxCatalogDoc: Document | null = null
 let itaxCssText = ""
@@ -32,6 +54,114 @@ const xsltCache = new Map<string, { doc: Document; envs: Record<string, (...a: u
 
 export function isItaxReady() {
   return itaxDataReady
+}
+
+export function getItaxStatus(loading = false, error: string | null = null): ItaxStatus {
+  return {
+    ready: itaxDataReady,
+    loading,
+    source: itaxSource,
+    fileCount: itaxFileCount,
+    error,
+  }
+}
+
+export function subscribeItaxStatus(listener: (s: ItaxStatus) => void): () => void {
+  statusListeners.add(listener)
+  return () => statusListeners.delete(listener)
+}
+
+function notifyItaxStatus(status: ItaxStatus) {
+  for (const fn of statusListeners) fn(status)
+}
+
+function getBuiltinZipUrl(): string {
+  const base = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL || "/"
+  return `${base.endsWith("/") ? base : `${base}/`}itax-templates.zip`
+}
+
+export function loadItaxMeta(): ItaxMeta | null {
+  try {
+    const raw = window.localStorage?.getItem(ITAX_META_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<ItaxMeta>
+    if (parsed.source !== "builtin" && parsed.source !== "manual") return null
+    return {
+      source: parsed.source,
+      signature: typeof parsed.signature === "string" ? parsed.signature : undefined,
+      fileCount: typeof parsed.fileCount === "number" ? parsed.fileCount : 0,
+      updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
+    }
+  } catch {
+    return null
+  }
+}
+
+function saveItaxMeta(meta: ItaxMeta): void {
+  try {
+    window.localStorage?.setItem(ITAX_META_KEY, JSON.stringify(meta))
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function computeZipSignature(headers: Pick<Headers, "get">): string {
+  const etag = headers.get("etag") || ""
+  const lastMod = headers.get("last-modified") || ""
+  const len = headers.get("content-length") || ""
+  if (!etag && !lastMod && !len) return ""
+  return `${etag}|${lastMod}|${len}`
+}
+
+export function isBuiltinCacheStale(cachedMeta: ItaxMeta | null, remoteSig: string): boolean {
+  if (!cachedMeta || cachedMeta.source !== "builtin") return false
+  if (!remoteSig) return false
+  return cachedMeta.signature !== remoteSig
+}
+
+/** Chuẩn hóa danh sách entry từ zip hoặc thư mục theo vị trí DMucTKhai.xml. */
+export function normalizeItaxEntries(rawEntries: ItaxEntry[]): ItaxEntry[] {
+  const cleaned = rawEntries
+    .map((e) => ({
+      path: e.path.replace(/\\/g, "/").replace(/^\/+/, "").toLowerCase(),
+      content: e.content,
+    }))
+    .filter((e) => /\.(xml|xsl|xslt|css)$/.test(e.path))
+
+  const dmucEntry = cleaned.find((e) => e.path === "dmuctkhai.xml" || e.path.endsWith("/dmuctkhai.xml"))
+  const prefix = dmucEntry && dmucEntry.path.includes("/")
+    ? dmucEntry.path.slice(0, dmucEntry.path.lastIndexOf("/") + 1)
+    : ""
+
+  const out: ItaxEntry[] = []
+  for (const item of cleaned) {
+    let p = item.path
+    if (prefix) {
+      if (!p.startsWith(prefix)) continue
+      p = p.slice(prefix.length)
+    } else if (p.startsWith("data/")) {
+      p = p.slice(5)
+    }
+    if (p) out.push({ path: p, content: item.content })
+  }
+  return out
+}
+
+export async function extractItaxEntriesFromZip(data: ArrayBuffer | Blob | Uint8Array): Promise<ItaxEntry[]> {
+  const zip = await JSZip.loadAsync(data)
+  const raw: ItaxEntry[] = []
+  const tasks: Promise<void>[] = []
+  zip.forEach((relPath, entry) => {
+    if (entry.dir) return
+    if (!/\.(xml|xsl|xslt|css)$/i.test(relPath)) return
+    tasks.push(
+      entry.async("string").then((content) => {
+        raw.push({ path: relPath, content })
+      })
+    )
+  })
+  await Promise.all(tasks)
+  return normalizeItaxEntries(raw)
 }
 
 function openItaxDb(): Promise<IDBDatabase> {
@@ -47,7 +177,7 @@ function openItaxDb(): Promise<IDBDatabase> {
   })
 }
 
-export async function saveItaxCacheToDb(entries: ItaxEntry[]): Promise<void> {
+export async function saveItaxCacheToDb(entries: ItaxEntry[], meta?: ItaxMeta): Promise<void> {
   try {
     const db = await openItaxDb()
     await new Promise<void>((resolve, reject) => {
@@ -59,6 +189,7 @@ export async function saveItaxCacheToDb(entries: ItaxEntry[]): Promise<void> {
       tx.onerror = () => reject(tx.error)
     })
     db.close()
+    if (meta) saveItaxMeta(meta)
   } catch (e) {
     console.warn("Cannot save iTax cache to IndexedDB:", e)
   }
@@ -354,11 +485,13 @@ async function loadResolvedXslt(
   return doc
 }
 
-export async function activateItaxFiles(entries: ItaxEntry[]): Promise<void> {
+export async function activateItaxFiles(entries: ItaxEntry[], source: ItaxSource = "manual"): Promise<void> {
   itaxFileMap.clear()
   xsltCache.clear()
   for (const item of entries) itaxFileMap.set(item.path, item.content)
   itaxDataReady = true
+  itaxSource = source
+  itaxFileCount = entries.length
   try {
     const dmucText = await readItaxText("DMucTKhai.xml")
     itaxCatalogDoc = new DOMParser().parseFromString(dmucText, "text/xml")
@@ -367,6 +500,8 @@ export async function activateItaxFiles(entries: ItaxEntry[]): Promise<void> {
     itaxCssText = `${css1}\n${css2}`
   } catch (err) {
     itaxDataReady = false
+    itaxSource = null
+    itaxFileCount = 0
     itaxCatalogDoc = null
     throw err
   }
@@ -376,11 +511,142 @@ export async function restoreItaxFromCache(): Promise<boolean> {
   const cached = await loadItaxCacheFromDb()
   if (!cached.length) return false
   try {
-    await activateItaxFiles(cached)
+    const meta = loadItaxMeta()
+    await activateItaxFiles(cached, meta?.source ?? "builtin")
     return true
   } catch {
     itaxDataReady = false
+    itaxSource = null
+    itaxFileCount = 0
     return false
+  }
+}
+
+async function fetchAndActivateBuiltinZip(): Promise<ItaxStatus> {
+  const res = await fetch(getBuiltinZipUrl())
+  if (!res.ok) {
+    throw new Error(`Không tải được gói mẫu mặc định (HTTP ${res.status})`)
+  }
+  const buf = await res.arrayBuffer()
+  const entries = await extractItaxEntriesFromZip(buf)
+  await activateItaxFiles(entries, "builtin")
+  const signature = computeZipSignature(res.headers)
+  await saveItaxCacheToDb(entries, {
+    source: "builtin",
+    signature: signature || undefined,
+    fileCount: entries.length,
+    updatedAt: new Date().toISOString(),
+  })
+  const st = getItaxStatus(false, null)
+  notifyItaxStatus(st)
+  return st
+}
+
+async function refreshBuiltinIfStaleInBackground(cachedMeta: ItaxMeta | null): Promise<void> {
+  try {
+    const res = await fetch(getBuiltinZipUrl(), { method: "HEAD" })
+    if (!res.ok) return
+    const remoteSig = computeZipSignature(res.headers)
+    if (isBuiltinCacheStale(cachedMeta, remoteSig)) {
+      await fetchAndActivateBuiltinZip()
+    }
+  } catch {
+    // offline hoặc server không hỗ trợ HEAD -> giữ nguyên cache hiện tại
+  }
+}
+
+export function ensureItaxInitialized(): Promise<ItaxStatus> {
+  if (itaxDataReady) return Promise.resolve(getItaxStatus(false, null))
+  if (initPromise) return initPromise
+
+  initPromise = (async () => {
+    notifyItaxStatus(getItaxStatus(true, null))
+    const cached = await loadItaxCacheFromDb()
+    const meta = loadItaxMeta()
+    if (cached.length) {
+      try {
+        const src = meta?.source ?? "builtin"
+        await activateItaxFiles(cached, src)
+        const st = getItaxStatus(false, null)
+        notifyItaxStatus(st)
+        if (src === "builtin") void refreshBuiltinIfStaleInBackground(meta)
+        return st
+      } catch {
+        // cache hỏng -> nạp lại từ gói builtin
+      }
+    }
+
+    try {
+      return await fetchAndActivateBuiltinZip()
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      const st = getItaxStatus(false, msg)
+      notifyItaxStatus(st)
+      return st
+    }
+  })().finally(() => {
+    initPromise = null
+  })
+
+  return initPromise
+}
+
+export async function loadManualItaxFromZip(file: File): Promise<ItaxStatus> {
+  notifyItaxStatus(getItaxStatus(true, null))
+  try {
+    const entries = await extractItaxEntriesFromZip(await file.arrayBuffer())
+    await activateItaxFiles(entries, "manual")
+    await saveItaxCacheToDb(entries, {
+      source: "manual",
+      fileCount: entries.length,
+      updatedAt: new Date().toISOString(),
+    })
+    const st = getItaxStatus(false, null)
+    notifyItaxStatus(st)
+    return st
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    notifyItaxStatus(getItaxStatus(false, msg))
+    throw err
+  }
+}
+
+export async function loadManualItaxFromFiles(files: File[]): Promise<ItaxStatus> {
+  notifyItaxStatus(getItaxStatus(true, null))
+  try {
+    const raw: ItaxEntry[] = []
+    for (const f of files) {
+      const rel = ((f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name).replace(/\\/g, "/")
+      if (/\.(xml|xsl|xslt|css)$/i.test(rel)) {
+        raw.push({ path: rel, content: await f.text() })
+      }
+    }
+    const entries = normalizeItaxEntries(raw)
+    await activateItaxFiles(entries, "manual")
+    await saveItaxCacheToDb(entries, {
+      source: "manual",
+      fileCount: entries.length,
+      updatedAt: new Date().toISOString(),
+    })
+    const st = getItaxStatus(false, null)
+    notifyItaxStatus(st)
+    return st
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    notifyItaxStatus(getItaxStatus(false, msg))
+    throw err
+  }
+}
+
+export async function resetItaxToBuiltin(): Promise<ItaxStatus> {
+  notifyItaxStatus(getItaxStatus(true, null))
+  try {
+    return await fetchAndActivateBuiltinZip()
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    const st = getItaxStatus(false, msg)
+    notifyItaxStatus(st)
+    throw err
   }
 }
 
@@ -420,8 +686,18 @@ function extractXmlSignatures(doc: Document) {
   return sigs
 }
 
+let polyfillLoaded = false
+async function ensureXsltPolyfill() {
+  if (!polyfillLoaded && typeof window !== "undefined") {
+    // @ts-expect-error xslt-polyfill ships JS without type declarations
+    await import("xslt-polyfill")
+    polyfillLoaded = true
+  }
+}
+
 export async function renderWithItaxXslt(rec: TaxRecord): Promise<A4RenderResult | null> {
   if (!itaxDataReady || !itaxCatalogDoc || rec.category !== "TK" || !rec.rawXml) return null
+  await ensureXsltPolyfill()
   const w = window as Window & { xsltPolyfillReady?: () => Promise<void> }
   if (typeof w.xsltPolyfillReady === "function") await w.xsltPolyfillReady()
   if (typeof XSLTProcessor === "undefined") {
@@ -557,6 +833,9 @@ export async function renderWithItaxXslt(rec: TaxRecord): Promise<A4RenderResult
 }
 
 export async function renderRecordA4HtmlAsync(rec: TaxRecord): Promise<A4RenderResult> {
+  if (!itaxDataReady && rec.category === "TK") {
+    await ensureItaxInitialized().catch(() => null)
+  }
   if (itaxDataReady && rec.category === "TK") {
     try {
       const res = await renderWithItaxXslt(rec)

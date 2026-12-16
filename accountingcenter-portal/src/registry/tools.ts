@@ -45,7 +45,7 @@ export const TOOLS: ToolDefinition[] = [
     name: "Quản lý XML Thuế",
     description:
       "Đọc XML/PDF tờ khai, đổi tên hàng loạt, xem iTaxViewer và xuất PDF/Excel.",
-    version: "2.1.0",
+    version: "2.2.0",
     category: "tax",
     status: "active",
     icon: FileText,
