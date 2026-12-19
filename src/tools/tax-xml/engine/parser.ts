@@ -26,7 +26,11 @@ const MA_TO_KHAI_MAP: Record<string, string> = {
   "858": "03-TNDN", "892": "03-TNDN", "03/TNDN": "03-TNDN",
   "854": "01A-TNDN", "855": "01B-TNDN",
   "111": "BC26-AC", "BC26/AC": "BC26-AC",
+  "BC21/AC": "BC21-AC",
   "106": "TB01-AC", "TB01/AC": "TB01-AC",
+  "TB02/AC": "TB02-AC",
+  "107": "TB03-AC", "TB03/AC": "TB03-AC",
+  "108": "TB04-AC", "TB04/AC": "TB04-AC",
   "01/MBAI": "01-MBAI", "103": "01-MBAI", "464": "01-MBAI",
   "601": "BCTC-TT200", "602": "BCTC-TT133", "403": "BCTC-QD48", "685": "BCTC-TT133",
 }
@@ -166,11 +170,23 @@ export function hasDigitalSignature(xmlText: string): boolean {
   )
 }
 
+function stripXmlSignaturesAndNamespaces(raw: string): string {
+  return (raw || "")
+    .replace(/<CKyDTu\b[\s\S]*?<\/CKyDTu>/gi, " ")
+    .replace(/<(?:ds:)?Signature\b[\s\S]*?<\/(?:ds:)?Signature>/gi, " ")
+    .replace(/xmlns(?::[A-Za-z0-9_-]+)?\s*=\s*["'][^"']*["']/gi, " ")
+    .replace(/https?:\/\/\S+/gi, " ")
+}
+
 export function detectFormCode(maTKhai: string, tenTKhai: string, moTa = ""): string {
   const ma = (maTKhai || "").trim().toUpperCase()
   if (MA_TO_KHAI_MAP[ma]) return MA_TO_KHAI_MAP[ma]
-  const combined = `${tenTKhai || ""} ${moTa || ""}`.toUpperCase()
+  const cleanedMoTa = stripXmlSignaturesAndNamespaces(moTa)
+  const combined = `${tenTKhai || ""} ${cleanedMoTa}`.toUpperCase()
   const asc = stripAccents(combined).toUpperCase()
+  if (asc.includes("THUYET MINH") && (asc.includes("BAO CAO TAI CHINH") || asc.includes("BCTC"))) {
+    return "TMBCTC"
+  }
   if (asc.includes("BAO CAO TAI CHINH")) {
     if (combined.includes("133")) return "BCTC-TT133"
     if (combined.includes("200")) return "BCTC-TT200"
@@ -178,13 +194,13 @@ export function detectFormCode(maTKhai: string, tenTKhai: string, moTa = ""): st
     return "BCTC"
   }
   const patterns = [
-    /\b(01\/GTGT|02\/GTGT|05\/KK-TNCN|05\/QTT-TNCN|03\/TNDN|01A\/TNDN|01B\/TNDN|BC26\/AC|TB01\/AC|01\/MBAI)\b/,
+    /\b(01\/GTGT|02\/GTGT|05\/KK-TNCN|05\/QTT-TNCN|03\/TNDN|01A\/TNDN|01B\/TNDN|BC26\/AC|BC21\/AC|TB01\/AC|TB02\/AC|TB03\/AC|TB04\/AC|01\/MBAI)\b/,
     /MẪU\s*SỐ\s*[:-]?\s*(?!\d+(?:-\d+)?\/TB[-/])([0-9A-Z]+\/[0-9A-Z-]+)/,
-    /\b(?!\d+(?:-\d+)?\/TB[-/])(\d{2}\/[A-Z-]+|BC\d+\/[A-Z]+)\b/,
+    /\b(?!\d+(?:-\d+)?\/TB[-/])(\d{2}\/[A-Z-]+|(?:BC|TB)\d+\/[A-Z]+)\b/,
   ]
   for (const pat of patterns) {
     const m = combined.match(pat)
-    if (m && !/\/TB[-/]/i.test(m[1])) return m[1].replace(/\//g, "-")
+    if (m && !/\/TB[-/]/i.test(m[1]) && !/XMLDSIG/i.test(m[1])) return m[1].replace(/\//g, "-")
   }
   if (asc.includes("GIA TRI GIA TANG")) return "01-GTGT"
   if (asc.includes("QUYET TOAN") && asc.includes("THU NHAP CA NHAN")) return "05-QTT-TNCN"
@@ -204,15 +220,19 @@ export function detectNotificationType(text: string): string | null {
   const norm = stripAccents(text || "").toLowerCase().replace(/\s+/g, " ")
   if (norm.includes("khong chap nhan") || norm.includes("tu choi ho so")) return "TB_KhongChapNhan"
   if (
-    /v\s*\/\s*v\s*[:.\-]?\s*chap nhan/.test(norm) ||
-    /chap nhan\s+(?:viec\s+)?nop\s+ho\s+so/.test(norm) ||
+    /(?:v\s*\/\s*v|ve\s+viec)\s*[:.\-]?\s*chap\s+nhan/.test(norm) ||
+    /thong\s+bao\s+(?:ve\s+viec\s+)?chap\s+nhan/.test(norm) ||
+    /chap\s+nhan\s+(?:viec\s+)?nop\s+ho\s+so/.test(norm) ||
+    /da\s+(?:duoc\s+)?(?:co\s+quan\s+thue\s+)?chap\s+nhan/.test(norm) ||
+    /01\s*[-_/]\s*2\s*\/\s*tb\s*[-_/]\s*tdt/.test(norm) ||
     norm.includes("chap nhan viec nop") ||
     norm.includes("chap nhan ho so") ||
     norm.includes("chap nhan to khai")
   ) return "TB_ChapNhan"
   if (
-    /v\s*\/\s*v\s*[:.\-]?\s*tiep nhan/.test(norm) ||
-    /tiep nhan\s+(?:viec\s+)?nop\s+ho\s+so/.test(norm) ||
+    /(?:v\s*\/\s*v|ve\s+viec)\s*[:.\-]?\s*tiep\s+nhan/.test(norm) ||
+    /thong\s+bao\s+(?:ve\s+viec\s+)?tiep\s+nhan/.test(norm) ||
+    /tiep\s+nhan\s+(?:viec\s+)?nop\s+ho\s+so/.test(norm) ||
     norm.includes("tiep nhan ho so") ||
     norm.includes("tiep nhan to khai") ||
     norm.includes("xac nhan nop ho so") ||
@@ -233,6 +253,13 @@ export function parsePeriodFromText(text: string): { year: string; period: strin
 
   const mT = norm.match(/Thang\s*(\d{1,2})\s*(?:nam|\/|-|\s)\s*(\d{4})/i)
   if (mT) return { year: mT[2], period: `T${String(parseInt(mT[1], 10)).padStart(2, "0")}` }
+
+  const mKD = norm.match(/Ky\s*(?:tinh\s*thue|ke\s*khai)\s*[:-]?\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/i)
+  if (mKD) {
+    const month = parseInt(mKD[2], 10)
+    if (month >= 1 && month <= 12) return { year: mKD[3], period: `T${String(month).padStart(2, "0")}` }
+    return { year: mKD[3], period: "Ky" }
+  }
 
   const mK = norm.match(/Ky\s*(?:tinh\s*thue|ke\s*khai)\s*[:-]?\s*(\d{1,2})\/(\d{4})/i)
   if (mK) {
@@ -281,6 +308,13 @@ export function detectYearAndPeriod(kieuKy: string, kyKKhai: string, tuNgay: str
   if (mq) return { year: mq[2], period: `Q${mq[1]}` }
   const mt = ky.match(/^T(\d{1,2})\/(\d{4})$/i)
   if (mt) return { year: mt[2], period: `T${String(parseInt(mt[1], 10)).padStart(2, "0")}` }
+  const md = ky.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
+  if (md) {
+    const month = parseInt(md[2], 10)
+    const year = md[3]
+    if (month >= 1 && month <= 12) return { year, period: `T${String(month).padStart(2, "0")}` }
+    return { year, period: "Ky" }
+  }
   let m = ky.match(/^(\d{1,2})\/(\d{4})$/)
   if (m) {
     const num = parseInt(m[1], 10)
@@ -296,6 +330,14 @@ export function detectYearAndPeriod(kieuKy: string, kyKKhai: string, tuNgay: str
   m = ky.match(/^(\d{4})$/)
   if (m) return { year: m[1], period: "CaNam" }
 
+  const dm = (denNgay || tuNgay || "").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
+  if (dm) {
+    const month = parseInt(dm[2], 10)
+    if (kieu === "D" && month >= 1 && month <= 12) {
+      return { year: dm[3], period: `T${String(month).padStart(2, "0")}` }
+    }
+    return { year: dm[3], period: kieu === "N" ? "CaNam" : "Ky" }
+  }
   const ym = (denNgay || tuNgay || "").match(/(\d{4})/)
   return { year: ym ? ym[1] : "KhongRoNam", period: kieu === "N" ? "CaNam" : "Ky" }
 }
@@ -314,8 +356,8 @@ export function parseToKhaiXml(doc: Document, fileName: string, rawXml: string, 
   const moTa = getTagText(doc, "moTa") || getTagText(doc, "NDungTBao")
   const kieuKy = getTagText(doc, "kieuKy")
   const kyKKhai = getTagText(doc, "kyKKhai") || getTagText(doc, "kyTinhThue") || getTagText(doc, "kyThue") || getTagText(doc, "kyKeKhai")
-  const tuNgay = getTagText(doc, "tuNgay")
-  const denNgay = getTagText(doc, "denNgay")
+  const tuNgay = getTagText(doc, "tuNgay") || getTagText(doc, "kyKKhaiTuNgay")
+  const denNgay = getTagText(doc, "denNgay") || getTagText(doc, "kyKKhaiDenNgay")
   const loaiTKhai = getTagText(doc, "loaiTKhai") || getTagText(doc, "loaiToKhai")
   const soLan = parseInt(getTagText(doc, "soLan") || getTagText(doc, "lanNop") || "0", 10) || 0
   const ngayKy =
@@ -345,9 +387,11 @@ export function parseToKhaiXml(doc: Document, fileName: string, rawXml: string, 
           ? "TB_KhongChapNhan"
           : "TB_ChapNhan"
         : null
-  const tbTypeFromText = detectNotificationType(`${tenTBao} ${tenTKhai} ${moTa} ${rawXml}`)
-  const isTB = hasTbTag || (!maTKhai && Boolean(tbTypeFromText))
-  const tbType = isTB ? tbTypeFromText || tbTypeFromCode || "TB_CQT" : ""
+  const tbTypeFromHeader = detectNotificationType(`${tenTBao} ${tenTKhai}`)
+  const tbTypeFromBody = detectNotificationType(`${moTa} ${rawXml}`)
+  const isTB = hasTbTag || (!maTKhai && Boolean(tbTypeFromHeader || tbTypeFromBody))
+  // Ưu tiên mã thông báo chuẩn CQT (maTBao) -> tiêu đề thông báo -> nội dung XML (tránh câu trích dẫn "đã tiếp nhận hồ sơ" trong TB Chấp nhận ghi đè)
+  const tbType = isTB ? tbTypeFromCode || tbTypeFromHeader || tbTypeFromBody || "TB_CQT" : ""
 
   const formCode = detectFormCode(maTKhai, toKhaiPhuLuc || tenTKhai, isTB ? `${moTa} ${rawXml}` : moTa)
   let { year, period } = detectYearAndPeriod(kieuKy, kyKKhai, tuNgay, denNgay)
@@ -357,6 +401,10 @@ export function parseToKhaiXml(doc: Document, fileName: string, rawXml: string, 
     if (period === "Ky" && parsedFromText.period !== "Ky") period = parsedFromText.period
   }
   const submitDate = normalizeDateStr(ngayKy, lastModified)
+  if (year === "KhongRoNam") {
+    const mSubYear = submitDate.match(/^(\d{4})-/)
+    if (mSubYear) year = mSubYear[1]
+  }
   const submitStatus = parseSubmitStatusFromText(rawXml, loaiTKhai, soLan)
   const hasSig = hasDigitalSignature(rawXml)
 
@@ -571,7 +619,7 @@ export async function attachCompanionPdfs(records: TaxRecord[], pdfItems: Compan
 
     const tbType = detectNotificationType(text)
     if (tbType) {
-      const { year, period } = parsePeriodFromText(text)
+      let { year, period } = parsePeriodFromText(text)
       const formCode = detectFormCode("", text)
       const submitStatus = parseSubmitStatusFromText(text)
       const mMst = text.match(/m[aã]\s*s[oố]\s*thu[eế]\s*[:-]?\s*(\d{10}(?:-\d{3})?)/i)
@@ -582,6 +630,10 @@ export async function attachCompanionPdfs(records: TaxRecord[], pdfItems: Compan
         text.match(/ng[aà]y\s+(\d{1,2})\s+th[aá]ng\s+(\d{1,2})\s+n[aă]m\s+(\d{4})/i) ||
         text.match(/\b(\d{2})\/(\d{2})\/(\d{4})\b/)
       const submitDate = normalizeDateStr(mSignDate ? mSignDate[1] : mDate ? mDate[0] : "", p.file.lastModified)
+      if (year === "KhongRoNam") {
+        const mSubYear = submitDate.match(/^(\d{4})-/)
+        if (mSubYear) year = mSubYear[1]
+      }
       const proposedName = `${year}_${period}_${tbType}_${formCode}_${submitStatus}_${submitDate}.pdf`
       const alreadyOk = p.file.name === proposedName
       records.push({

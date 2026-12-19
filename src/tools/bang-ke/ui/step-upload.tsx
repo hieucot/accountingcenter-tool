@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
-import { buildLedgerFile, readWorkbookRows, suggestPeriod } from "../engine/detect"
+import { buildLedgerFile, readWorkbookRows, suggestCustomer, suggestPeriod } from "../engine/detect"
 import { readMaspFile } from "../engine/hkd-sales"
 import { schemaFor } from "../engine/schemas"
 import type { Direction, Mode, Period } from "../engine/types"
@@ -19,8 +19,8 @@ import { FileDropzone } from "./file-dropzone"
 import { remapAll } from "./step-mapping"
 
 const modes: { key: Mode; label: string; desc: string }[] = [
-  { key: "hkd", label: "Hộ kinh doanh", desc: "Bán ra theo ngành TM/SX/DV/BĐS, mua vào GTGT" },
   { key: "company", label: "Công ty", desc: "Bán ra & mua vào theo kỳ GTGT, rà soát HĐ thay thế" },
+  { key: "hkd", label: "Hộ kinh doanh", desc: "Bán ra theo ngành TM/SX/DV/BĐS, mua vào GTGT" },
 ]
 
 const PERIOD_TYPE_ITEMS = [
@@ -48,6 +48,13 @@ export function StepUpload({ data, update }: { data: BangKeData; update: (p: Par
         if (s) {
           patch.period = s.period
           patch.periodHint = s.hint
+        }
+      }
+      if (!data.customer.trim() || Boolean(data.customerHint)) {
+        const c = suggestCustomer(lf, direction)
+        if (c) {
+          patch.customer = c.customer
+          patch.customerHint = c.hint
         }
       }
       update({ ...patch, overrides: { ...data.overrides, [direction]: {} } })
@@ -125,14 +132,21 @@ export function StepUpload({ data, update }: { data: BangKeData; update: (p: Par
           <Separator />
 
           <div className="grid gap-4 md:grid-cols-2">
-            <label className="flex flex-col gap-1.5 text-sm font-medium">
-              Tên khách hàng / HKD
-              <Input
-                placeholder="VD: HKD Bánh Việt 70"
-                value={data.customer}
-                onChange={(e) => update({ customer: e.target.value })}
-              />
-            </label>
+            <div className="flex flex-col gap-1.5 text-sm font-medium">
+              <label className="flex flex-col gap-1.5">
+                Tên khách hàng / HKD
+                <Input
+                  placeholder={isCompany ? "VD: Công ty TNHH ABC" : "VD: HKD Bánh Việt 70"}
+                  value={data.customer}
+                  onChange={(e) => update({ customer: e.target.value, customerHint: "" })}
+                />
+              </label>
+              {data.customerHint && (
+                <Badge variant="secondary" className="h-auto w-fit whitespace-normal py-1">
+                  {data.customerHint}
+                </Badge>
+              )}
+            </div>
 
             <div className="flex flex-col gap-1.5 text-sm font-medium">
               <span>

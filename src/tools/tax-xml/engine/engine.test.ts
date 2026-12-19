@@ -4,6 +4,7 @@ import ExcelJS from "exceljs"
 import JSZip from "jszip"
 import { describe, expect, it } from "vitest"
 
+import { buildGntSummaryWorkbookBuffer } from "./export-gnt-summary"
 import { buildTongHopWorkbookBuffer, buildTongHopXlsmBuffer } from "./export-tong-hop"
 import {
   extractItaxEntriesFromZip,
@@ -11,6 +12,7 @@ import {
   isBuiltinCacheStale,
   normalizeItaxEntries,
 } from "./itax-xslt"
+import { allocateUniqueArchivePath, detectToKhaiFolder, getArchiveDir } from "./organize"
 import {
   detectFormCode,
   detectGntTaxLabel,
@@ -19,7 +21,9 @@ import {
   hasDigitalSignature,
   parsePeriodFromText,
   parseSubmitStatusFromText,
+  parseToKhaiXml,
 } from "./parser"
+import type { TaxRecord } from "./types"
 import { formatShortAmount, numberToVietnameseWords } from "./utils"
 
 describe("tax-xml helpers & parsers", () => {
@@ -47,6 +51,7 @@ describe("tax-xml helpers & parsers", () => {
     expect(detectFormCode("865", "")).toBe("05-QTT-TNCN")
     expect(detectFormCode("602", "")).toBe("BCTC-TT133")
     expect(detectFormCode("", "Báo cáo tình hình sử dụng hóa đơn BC26/AC")).toBe("BC26-AC")
+    expect(detectFormCode("", "Thuyết minh báo cáo tài chính năm 2025")).toBe("TMBCTC")
   })
 
   it("detectYearAndPeriod & parsePeriodFromText phân tích kỳ", () => {
@@ -186,7 +191,7 @@ describe("tax-xml helpers & parsers", () => {
     expect(parseSubmitStatusFromText(sampleTbText)).toBe("ChinhThuc")
   })
 
-  it("buildTongHopXlsmBuffer giữ nguyên vbaProject.bin và ghi đủ Data + Thong_Tin_DN", async () => {
+  it("buildTongHopXlsmBuffer giữ nguyên vbaProject.bin, đồng bộ ExternalData definedNames và khớp logic Power Query", async () => {
     const tplPath = path.resolve(process.cwd(), "public/tong-hop-template.xlsm")
     const tplBuf = fs.readFileSync(tplPath)
     const res = await buildTongHopXlsmBuffer(
@@ -210,26 +215,320 @@ describe("tax-xml helpers & parsers", () => {
     const table1 = await outZip.file("xl/tables/table1.xml")!.async("string")
     expect(table1).toContain('ref="A7:Y8"')
 
+    const workbookXml = await outZip.file("xl/workbook.xml")!.async("string")
+    expect(workbookXml).not.toContain('localSheetId="3"')
+    expect(workbookXml).not.toContain('localSheetId="4"')
+    expect(workbookXml).toContain('fullCalcOnLoad="1"')
+
+    expect(outZip.file("xl/tables/table2.xml")).toBeNull()
+    expect(outZip.file("xl/tables/table3.xml")).toBeNull()
+    expect(outZip.file("xl/tables/table4.xml")).toBeNull()
+    expect(outZip.file("xl/queryTables/queryTable1.xml")).toBeNull()
+    expect(outZip.file("xl/queryTables/queryTable2.xml")).toBeNull()
+    expect(outZip.file("xl/queryTables/queryTable3.xml")).toBeNull()
+
+    const sheet3Xml = await outZip.file("xl/worksheets/sheet3.xml")!.async("string")
+    expect(sheet3Xml).toContain("STT_HieuLuc")
+    expect(sheet3Xml).toContain("STT_DayDu")
+    expect(sheet3Xml).toContain("STT_Nam")
+    expect(sheet3Xml).toContain("PhatSinh")
+    expect(sheet3Xml).toContain("MAX($Z$7:Z7)+1")
+    expect(sheet3Xml).toContain("MAX($AA$7:AA7)+1")
+    expect(sheet3Xml).toContain("MAX($AB$7:AB7)+1")
+
+    const sheet4Xml = await outZip.file("xl/worksheets/sheet4.xml")!.async("string")
+    expect(sheet4Xml).toContain('sqref="F8:F17"')
+    expect(sheet4Xml).not.toContain("<tableParts")
+
+    const sheet5Xml = await outZip.file("xl/worksheets/sheet5.xml")!.async("string")
+    expect(sheet5Xml).toContain("Tất cả")
+    expect(sheet5Xml).toContain("2026")
+    expect(sheet5Xml).toContain("Data!$Z$8:$Z$500")
+    expect(sheet5Xml).toContain("Data!$AA$8:$AA$500")
+    expect(sheet5Xml).not.toContain("<tableParts")
+
     const wb = new ExcelJS.Workbook()
     await wb.xlsx.load(res.buffer)
     expect(wb.getWorksheet("Thong_Tin_DN")!.getCell("C6").value).toBe("Công ty Test XLSM")
     expect(wb.getWorksheet("Thong_Tin_DN")!.getCell("C7").value).toBe("0100999888")
-    expect(wb.getWorksheet("Data")!.getCell("A8").value).toBe(2026)
-    expect(wb.getWorksheet("Data")!.getCell("B8").value).toBe("Q1")
-    expect(wb.getWorksheet("Data")!.getCell("O8").value).toBe(80000)
+
+    const wsNhapLieu = wb.getWorksheet("Nhap_Lieu")!
+    expect(wsNhapLieu.getCell("B5").value).toBe(2026)
+    expect(wsNhapLieu.getCell("B6").value).toBe("Q2")
+    expect(wsNhapLieu.getCell("B7").value).toBe("ChinhThuc")
+    expect(String(wsNhapLieu.getCell("B10").value)).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect((wsNhapLieu.getCell("D17").value as { formula?: string })?.formula).toBe("D16")
+    expect((wsNhapLieu.getCell("D24").value as { formula?: string })?.formula).toBe("MAX(0,D21-D15+D22-D23)")
+
+    const wsData = wb.getWorksheet("Data")!
+    expect(wsData.getCell("A8").value).toBe(2026)
+    expect(wsData.getCell("B8").value).toBe("Q1")
+    expect(wsData.getCell("O8").value).toBe(80000)
+    expect(wsData.getCell("AB7").value).toBe("STT_Nam")
+    expect(wsData.getCell("AC7").value).toBe("PhatSinh")
+    expect((wsData.getCell("AB8").value as { result?: unknown })?.result).toBe(1)
+    expect((wsData.getCell("AC8").value as { result?: unknown })?.result).toBe(2000)
 
     const wsTh = wb.getWorksheet("TH")!
-    expect(wsTh.getCell("A8").value).toBe(2026)
-    expect(wsTh.getCell("B8").value).toBe(80000)
-    expect(wsTh.getCell("C8").value).toBe(8000)
-    expect(wsTh.getCell("D8").value).toBe(50000)
-    expect(wsTh.getCell("E8").value).toBe(5000)
-    expect(wsTh.getCell("F8").value).toBe(3000)
+    expect((wsTh.getCell("A8").value as { formula?: string; result?: unknown })?.formula).toContain("Data!$AB$8")
+    expect((wsTh.getCell("A8").value as { result?: unknown })?.result).toBe(2026)
+    expect((wsTh.getCell("B8").value as { formula?: string; result?: unknown })?.formula).toContain("SUMIFS(Data!$Q$8")
+    expect((wsTh.getCell("B8").value as { result?: unknown })?.result).toBe(80000)
+    expect((wsTh.getCell("C8").value as { result?: unknown })?.result).toBe(8000)
+    expect((wsTh.getCell("D8").value as { result?: unknown })?.result).toBe(50000)
+    expect((wsTh.getCell("E8").value as { result?: unknown })?.result).toBe(5000)
+    expect((wsTh.getCell("F8").value as { result?: unknown })?.result).toBe(2000)
+    // Có sẵn dòng dự phòng cho năm mới nhập tay (thSlots = 10 -> dòng 9..17 có công thức động, dòng 18 là Tổng cộng)
+    expect((wsTh.getCell("A9").value as { formula?: string })?.formula).toContain("MATCH(2,Data!$AB$8")
+    expect(wsTh.getCell("A18").value).toBe("Tổng cộng")
 
     const wsCt = wb.getWorksheet("CT")!
     expect(wsCt.getCell("B6").value).toBe(2026)
-    expect(wsCt.getCell("A10").value).toBe("Q1/2026")
-    expect(wsCt.getCell("B10").value).toBe(80000)
-    expect(wsCt.getCell("F10").value).toBe(3000)
+    expect((wsCt.getCell("A10").value as { result?: unknown })?.result).toBe("Q1/2026")
+    expect((wsCt.getCell("B10").value as { result?: unknown })?.result).toBe(80000)
+    expect((wsCt.getCell("F10").value as { result?: unknown })?.result).toBe(2000)
+    // Bảng dưới (topSlots = 13 -> topTotalRow = 23, t2TitleRow = 25, t2HeaderRow = 26, row 27 = dòng dữ liệu đầu tiên)
+    expect(wsCt.getCell("A25").value).toBe("BẢNG TỔNG HỢP ĐẦY ĐỦ CÁC LẦN NỘP")
+    expect((wsCt.getCell("A27").value as { result?: unknown })?.result).toBe("Q1/2026")
+    expect((wsCt.getCell("B27").value as { result?: unknown })?.result).toBe(80000)
+    expect((wsCt.getCell("G27").value as { result?: unknown })?.result).toBe("Chính thức")
+  })
+
+  it("organize phân loại TO_KHAI (GTGT, TNCN, QuyetToan_BCTC kèm TB) và GNT theo năm", () => {
+    const makeRec = (overrides: Partial<TaxRecord>): TaxRecord => ({
+      id: "1",
+      file: new File([""], "a.xml"),
+      fileHandle: null,
+      parentDirHandle: null,
+      relPath: "a.xml",
+      oldName: "a.xml",
+      newName: "a.xml",
+      category: "TK",
+      status: "DOI_TEN",
+      summary: "",
+      meta: {},
+      checked: true,
+      companionPdfs: [],
+      ...overrides,
+    })
+
+    expect(detectToKhaiFolder("01-GTGT")).toBe("GTGT")
+    expect(detectToKhaiFolder("02-GTGT")).toBe("GTGT")
+    expect(detectToKhaiFolder("05-KK-TNCN")).toBe("TNCN")
+    expect(detectToKhaiFolder("03-TNDN")).toBe("QuyetToan_BCTC")
+    expect(detectToKhaiFolder("05-QTT-TNCN")).toBe("QuyetToan_BCTC")
+    expect(detectToKhaiFolder("BCTC-TT133")).toBe("QuyetToan_BCTC")
+    expect(detectToKhaiFolder("TMBCTC")).toBe("QuyetToan_BCTC")
+
+    expect(
+      getArchiveDir(makeRec({ category: "TK", meta: { year: "2026", formCode: "01-GTGT" } }))
+    ).toBe("TO_KHAI/2026/GTGT")
+
+    expect(
+      getArchiveDir(makeRec({ category: "TB", meta: { year: "2026", formCode: "01-GTGT", tbType: "TB_ChapNhan" } }))
+    ).toBe("TO_KHAI/2026/GTGT")
+
+    expect(
+      getArchiveDir(makeRec({ category: "TB", meta: { year: "2025", formCode: "05-KK-TNCN", tbType: "TB_TiepNhan" } }))
+    ).toBe("TO_KHAI/2025/TNCN")
+
+    expect(
+      getArchiveDir(makeRec({ category: "TK", meta: { year: "2025", formCode: "05-QTT-TNCN" } }))
+    ).toBe("TO_KHAI/2025/QuyetToan_BCTC")
+
+    expect(
+      getArchiveDir(makeRec({ category: "TK", meta: { year: "2025", formCode: "TMBCTC" } }))
+    ).toBe("TO_KHAI/2025/QuyetToan_BCTC")
+
+    expect(
+      getArchiveDir(makeRec({ category: "TB", meta: { year: "2025", formCode: "BCTC-TT200", tbType: "TB_ChapNhan" } }))
+    ).toBe("TO_KHAI/2025/QuyetToan_BCTC")
+
+    expect(
+      getArchiveDir(makeRec({ category: "GNT", meta: { submitDate: "2026-04-15", taxTag: "GTGT", tongTien: 5000000 } }))
+    ).toBe("GNT/2026")
+
+    const used = new Set<string>()
+    expect(allocateUniqueArchivePath(used, "TO_KHAI/2026/GTGT", "2026_Q1_01-GTGT.xml")).toBe(
+      "TO_KHAI/2026/GTGT/2026_Q1_01-GTGT.xml"
+    )
+    expect(allocateUniqueArchivePath(used, "TO_KHAI/2026/GTGT", "2026_Q1_01-GTGT.xml")).toBe(
+      "TO_KHAI/2026/GTGT/2026_Q1_01-GTGT_2.xml"
+    )
+  })
+
+  it("buildGntSummaryWorkbookBuffer tổng hợp đúng số liệu GNT theo Năm × Loại thuế và chi tiết", async () => {
+    const makeGnt = (id: string, submitDate: string, taxTag: string, tongTien: number, newName: string): TaxRecord => ({
+      id,
+      file: new File([""], newName),
+      fileHandle: null,
+      parentDirHandle: null,
+      relPath: newName,
+      oldName: newName,
+      newName,
+      category: "GNT",
+      status: "DOI_TEN",
+      summary: "",
+      meta: {
+        submitDate,
+        taxTag,
+        tongTien,
+        soGnt: `GNT-${id}`,
+        soCtu: `CT-${id}`,
+        tenNnop: "Công ty Test GNT",
+        mst: "0100123456",
+        rows: [
+          {
+            soTkTbQd: "",
+            maNdkt: taxTag === "GTGT" ? "1701" : "1052",
+            maChuong: "754",
+            kyThue: "Q1/2026",
+            ndungNop: `Nộp thuế ${taxTag}`,
+            tienPnop: tongTien,
+            ghiChu: "",
+          },
+        ],
+      },
+      checked: true,
+      companionPdfs: [],
+    })
+
+    const res = await buildGntSummaryWorkbookBuffer([
+      makeGnt("1", "2026-04-10", "GTGT", 10_000_000, "2026-04-10_GNT_GTGT_10tr.xml"),
+      makeGnt("2", "2026-07-15", "GTGT", 5_000_000, "2026-07-15_GNT_GTGT_5tr.xml"),
+      makeGnt("3", "2025-03-20", "TNDN", 20_000_000, "2025-03-20_GNT_TNDN_20tr.xml"),
+    ])
+
+    expect(res.gntCount).toBe(3)
+    expect(res.rowCount).toBe(3)
+    expect(res.totalAmount).toBe(35_000_000)
+
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(res.buffer)
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["Tổng hợp", "Chi tiết GNT"])
+    const wsDetail = wb.getWorksheet("Chi tiết GNT")!
+    expect(wsDetail.getCell("C2").value).toBe("2025-03-20")
+    expect(wsDetail.getCell("I2").value).toBe(20_000_000)
+    expect(wsDetail.getCell("I3").value).toBe(10_000_000)
+    expect(wsDetail.getCell("I4").value).toBe(5_000_000)
+  })
+
+  it("public/fonts có đủ 4 file TTF tĩnh Merriweather hợp lệ cho xuất PDF", () => {
+    const fontsDir = path.resolve(process.cwd(), "public/fonts")
+    for (const file of [
+      "Merriweather-Regular.ttf",
+      "Merriweather-Bold.ttf",
+      "Merriweather-Italic.ttf",
+      "Merriweather-BoldItalic.ttf",
+    ]) {
+      const buf = fs.readFileSync(path.join(fontsDir, file))
+      expect(buf.byteLength).toBeGreaterThan(100_000)
+      // TrueType sfnt header: 00 01 00 00
+      expect(buf.subarray(0, 4)).toEqual(Buffer.from([0x00, 0x01, 0x00, 0x00]))
+    }
+  })
+
+  it("detectNotificationType nhận diện đúng TB_ChapNhan dù nội dung nhắc lại câu đã tiếp nhận hồ sơ", () => {
+    expect(
+      detectNotificationType(
+        "Mẫu số: 01-2/TB-TĐT Thông báo về việc chấp nhận hồ sơ khai thuế điện tử. Cơ quan thuế đã tiếp nhận hồ sơ vào ngày 10/04/2026."
+      )
+    ).toBe("TB_ChapNhan")
+    expect(
+      detectNotificationType(
+        "Thông báo chấp nhận. Căn cứ Thông báo tiếp nhận hồ sơ số 123, hồ sơ đã được cơ quan thuế chấp nhận."
+      )
+    ).toBe("TB_ChapNhan")
+  })
+
+  it("xử lý chuẩn 4 trường hợp XML hóa đơn (TB01/AC, TB03/AC, 107, kỳ DD/MM/YYYY, bỏ qua 09/xmldsig và fallback năm ký)", () => {
+    expect(detectFormCode("107", "Thông báo kết quả hủy hóa đơn (TB03/AC)")).toBe("TB03-AC")
+    expect(detectFormCode("106", "Thông báo phát hành hóa đơn (TB01/AC)")).toBe("TB01-AC")
+    expect(
+      detectFormCode(
+        "",
+        "TB03/AC - Thông báo kết quả hủy hóa đơn",
+        '<Signature xmlns="http://www.w3.org/2000/09/xmldsig#"></Signature>'
+      )
+    ).toBe("TB03-AC")
+    expect(
+      detectFormCode(
+        "",
+        "",
+        '<CKyDTu><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"/></CKyDTu>'
+      )
+    ).not.toBe("09-XMLDSIG")
+
+    expect(detectYearAndPeriod("D", "25/05/2022", "25/05/2022", "25/05/2022")).toEqual({ year: "2022", period: "T05" })
+    expect(detectYearAndPeriod("", "22/02/2022", "", "")).toEqual({ year: "2022", period: "T02" })
+    expect(parsePeriodFromText("Kỳ tính thuế: 25/05/2022")).toEqual({ year: "2022", period: "T05" })
+
+    const makeMockDoc = (tags: Record<string, string>) =>
+      ({
+        getElementsByTagName: (tag: string) =>
+          tag in tags ? [{ textContent: tags[tag], children: [] }] : [],
+      }) as unknown as Document
+
+    const resTb03 = parseToKhaiXml(
+      makeMockDoc({
+        maTKhai: "107",
+        tenTKhai: "Thông báo kết quả hủy hóa đơn (TB03/AC)",
+        kieuKy: "D",
+        kyKKhai: "25/05/2022",
+        kyKKhaiTuNgay: "25/05/2022",
+        kyKKhaiDenNgay: "25/05/2022",
+        ngayKy: "2022-05-25",
+        loaiTKhai: "C",
+      }),
+      "orig.xml",
+      '<HSoThueDTu><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"><SignatureValue>abc</SignatureValue></Signature></HSoThueDTu>'
+    )
+    expect(resTb03.proposedName).toBe("2022_T05_TB03-AC_ChinhThuc_2022-05-25.xml")
+
+    const resTbNotice = parseToKhaiXml(
+      makeMockDoc({
+        maTBao: "450",
+        tenTBao: "V/v: Tiếp nhận hồ sơ khai thuế điện tử",
+        ngayTBao: "2022-05-25",
+        "tokhai-phuluc": "TB03/AC - Thông báo kết quả hủy hóa đơn",
+        loaiToKhai: "Chính thức",
+        kyTinhThue: "25/05/2022",
+        lanNop: "1",
+      }),
+      "orig.xml",
+      '<TBao><Signature xmlns="http://www.w3.org/2000/09/xmldsig#"/></TBao>'
+    )
+    expect(resTbNotice.proposedName).toBe("2022_T05_TB_TiepNhan_TB03-AC_ChinhThuc_2022-05-25.xml")
+
+    const resFallbackYear = parseToKhaiXml(
+      makeMockDoc({
+        maTKhai: "106",
+        tenTKhai: "Thông báo phát hành hóa đơn (TB01/AC)",
+        ngayKy: "2022-02-22",
+        loaiTKhai: "C",
+      }),
+      "orig.xml",
+      '<HSoThueDTu><Signature><SignatureValue>abc</SignatureValue></Signature></HSoThueDTu>'
+    )
+    expect(resFallbackYear.meta.year).toBe("2022")
+    expect(resFallbackYear.proposedName).toBe("2022_Ky_TB01-AC_ChinhThuc_2022-02-22.xml")
+
+    expect(
+      getArchiveDir({
+        id: "x",
+        file: new File([""], "x.xml"),
+        fileHandle: null,
+        parentDirHandle: null,
+        relPath: "x.xml",
+        oldName: "x.xml",
+        newName: "KhongRoNam_Ky_TB03-AC_ChinhThuc_2022-05-25.xml",
+        category: "TK",
+        status: "DOI_TEN",
+        summary: "",
+        meta: { year: "KhongRoNam", formCode: "TB03-AC", submitDate: "2022-05-25" },
+        checked: true,
+        companionPdfs: [],
+      })
+    ).toBe("TO_KHAI/2022/HoaDon")
   })
 })

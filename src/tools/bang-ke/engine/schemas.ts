@@ -33,6 +33,7 @@ const VAT_COMMON_TAIL: FieldDef[] = [
   { key: "hdTienThue", label: "Tổng tiền thuế (Header)", required: false, aliases: ["Tổng tiền thuế"] },
   { key: "hdThanhToan", label: "Tổng tiền thanh toán (Header)", required: false, aliases: ["Tổng tiền thanh toán"] },
   { key: "trangThai", label: "Trạng thái hóa đơn", required: false, aliases: ["Trạng thái hóa đơn", "Tính chất hóa đơn", "Tính chất"] },
+  { key: "tinhChatDong", label: "Tính chất dòng", required: false, aliases: ["Tính chất"] },
   { key: "ngayLQ", label: "Ngày HĐ bị thay thế / liên quan", required: false, partial: true, aliases: ["Ngày hóa đơn bị thay thế", "Ngày HĐ bị thay thế", "Ngày hóa đơn gốc", "Ngày HĐ liên quan"] },
   { key: "kyHieuLQ", label: "Ký hiệu HĐ liên quan", required: false, partial: true, aliases: ["Ký hiệu hóa đơn bị thay thế", "Ký hiệu HĐ bị thay thế", "Ký hiệu HĐ liên quan"] },
   { key: "soHDLQ", label: "Số HĐ bị thay thế / liên quan", required: false, partial: true, aliases: ["Số hóa đơn bị thay thế", "Số HĐ bị thay thế", "Số hóa đơn gốc", "Số HĐ liên quan"] },

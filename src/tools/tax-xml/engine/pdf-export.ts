@@ -26,7 +26,7 @@ if (vfsMap && typeof vfsMap === "object") {
   }
 }
 
-let timesFontPromise: Promise<string> | null = null
+let serifFontPromise: Promise<string> | null = null
 
 function arrayBufferToBase64(buf: ArrayBuffer): string {
   const bytes = new Uint8Array(buf)
@@ -43,50 +43,61 @@ function getFontBaseUrl(): string {
   return `${base.endsWith("/") ? base : `${base}/`}fonts/`
 }
 
-async function ensureTimesFontLoaded(): Promise<string> {
-  if (timesFontPromise) return timesFontPromise
-  timesFontPromise = (async () => {
-    try {
-      const base = getFontBaseUrl()
-      const files = [
-        "Tinos-Regular.ttf",
-        "Tinos-Bold.ttf",
-        "Tinos-Italic.ttf",
-        "Tinos-BoldItalic.ttf",
-      ] as const
-      const fetched = await Promise.all(
-        files.map(async (name) => {
-          const res = await fetch(`${base}${name}`)
-          if (!res.ok) throw new Error(`HTTP ${res.status} for ${name}`)
-          return [name, arrayBufferToBase64(await res.arrayBuffer())] as const
-        })
-      )
-      const vfsPatch: Record<string, string> = {}
-      for (const [name, b64] of fetched) vfsPatch[name] = b64
-      if (typeof pmInit.addVirtualFileSystem === "function") {
-        pmInit.addVirtualFileSystem(vfsPatch)
-      } else {
-        pmInit.vfs = { ...(pmInit.vfs || {}), ...vfsPatch }
-      }
-      const timesDef = {
-        TimesNewRoman: {
-          normal: "Tinos-Regular.ttf",
-          bold: "Tinos-Bold.ttf",
-          italics: "Tinos-Italic.ttf",
-          bolditalics: "Tinos-BoldItalic.ttf",
-        },
-      }
-      if (typeof pmInit.addFonts === "function") {
-        pmInit.addFonts(timesDef)
-      } else {
-        pmInit.fonts = { ...(pmInit.fonts || {}), ...timesDef }
-      }
-      return "TimesNewRoman"
-    } catch {
-      return "Roboto"
+async function registerFontFamily(
+  familyName: string,
+  files: { normal: string; bold: string; italics: string; bolditalics: string }
+): Promise<boolean> {
+  try {
+    const base = getFontBaseUrl()
+    const uniqueFiles = [files.normal, files.bold, files.italics, files.bolditalics]
+    const fetched = await Promise.all(
+      uniqueFiles.map(async (name) => {
+        const res = await fetch(`${base}${name}`)
+        if (!res.ok) throw new Error(`HTTP ${res.status} for ${name}`)
+        return [name, arrayBufferToBase64(await res.arrayBuffer())] as const
+      })
+    )
+    const vfsPatch: Record<string, string> = {}
+    for (const [name, b64] of fetched) vfsPatch[name] = b64
+    if (typeof pmInit.addVirtualFileSystem === "function") {
+      pmInit.addVirtualFileSystem(vfsPatch)
+    } else {
+      pmInit.vfs = { ...(pmInit.vfs || {}), ...vfsPatch }
     }
+    const def = { [familyName]: files }
+    if (typeof pmInit.addFonts === "function") {
+      pmInit.addFonts(def)
+    } else {
+      pmInit.fonts = { ...(pmInit.fonts || {}), ...def }
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function ensurePdfFontLoaded(): Promise<string> {
+  if (serifFontPromise) return serifFontPromise
+  serifFontPromise = (async () => {
+    const merriweatherOk = await registerFontFamily("Merriweather", {
+      normal: "Merriweather-Regular.ttf",
+      bold: "Merriweather-Bold.ttf",
+      italics: "Merriweather-Italic.ttf",
+      bolditalics: "Merriweather-BoldItalic.ttf",
+    })
+    if (merriweatherOk) return "Merriweather"
+
+    const tinosOk = await registerFontFamily("TimesNewRoman", {
+      normal: "Tinos-Regular.ttf",
+      bold: "Tinos-Bold.ttf",
+      italics: "Tinos-Italic.ttf",
+      bolditalics: "Tinos-BoldItalic.ttf",
+    })
+    if (tinosOk) return "TimesNewRoman"
+
+    return "Roboto"
   })()
-  return timesFontPromise
+  return serifFontPromise
 }
 
 function extractInlinePdfRuns(node: Node, state: { bold?: boolean; italics?: boolean; uppercase?: boolean; color?: string } = {}): Run[] {
@@ -488,7 +499,7 @@ function convertDomChildrenToPdfMake(rootEl: Element): PdfNode[] {
 }
 
 const BASE_HOST_STYLE = `<style>
-.a4-sheet { font-family: "Times New Roman", Times, serif; font-size: 12px; line-height: 1.4; color: #000; }
+.a4-sheet { font-family: "Merriweather", "Times New Roman", Times, serif; font-size: 11.5px; line-height: 1.45; color: #000; }
 .a4-sheet table.a4-table { width: 100%; border-collapse: collapse; }
 .a4-sheet table.a4-table th, .a4-sheet table.a4-table td { border: 1px solid #1e293b; padding: 3px 5px; }
 .a4-sheet .text-center { text-align: center; }
@@ -518,13 +529,13 @@ function buildPdfMakeDocDef(sections: A4Section[], fontName: string) {
     pageSize: "A4" as const,
     pageOrientation: (sections[0]?.landscape ? "landscape" : "portrait") as "landscape" | "portrait",
     pageMargins: [24, 24, 24, 24] as [number, number, number, number],
-    defaultStyle: { font: fontName, fontSize: 9, lineHeight: 1.15 },
+    defaultStyle: { font: fontName, fontSize: fontName === "Merriweather" ? 8.5 : 9, lineHeight: 1.2 },
     content,
   }
 }
 
 export async function generateTextPdfBlob(rec: TaxRecord): Promise<Blob> {
-  const [res, fontName] = await Promise.all([renderRecordA4HtmlAsync(rec), ensureTimesFontLoaded()])
+  const [res, fontName] = await Promise.all([renderRecordA4HtmlAsync(rec), ensurePdfFontLoaded()])
   const sections = res.sections?.length ? res.sections : [{ html: res.html, landscape: Boolean(res.landscape) }]
   const docDef = buildPdfMakeDocDef(sections, fontName)
   const pm = pdfMake as unknown as {

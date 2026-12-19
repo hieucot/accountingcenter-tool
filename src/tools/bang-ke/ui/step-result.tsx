@@ -8,13 +8,14 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { buildHkdWorkbook, buildVatWorkbook, downloadBuffer } from "../engine/export-excel"
 import { CAT_INFO } from "../engine/hkd-sales"
 import { buildLog } from "../engine/log"
-import type { Adjustment, Direction, HkdResult, VatResult } from "../engine/types"
+import type { Adjustment, Direction, Finding, HkdResult, VatResult } from "../engine/types"
 import { fmtDateVN } from "../engine/utils"
 import type { BangKeData, Computed } from "../state"
 import { money } from "./common"
@@ -38,6 +39,7 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
     selectedDir === "sales" && !hasSales ? "purchase" : selectedDir === "purchase" && !hasPurch ? "sales" : selectedDir
 
   const [busy, setBusy] = useState<string | null>(null)
+  const [pendingDownload, setPendingDownload] = useState<Direction | "both" | null>(null)
   const [previewTab, setPreviewTab] = useState<"recon" | "detail" | "orig" | "adj">("recon")
   const [reconFilter, setReconFilter] = useState<"all" | "mismatch" | "ok">("all")
   const [query, setQuery] = useState("")
@@ -48,12 +50,31 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
       ? (computed.hkd?.adjustments ?? computed.salesVat?.adjustments ?? [])
       : (computed.purchase?.adjustments ?? [])
 
+  const findingsOf = (dir: Direction): Finding[] =>
+    dir === "sales"
+      ? (computed.hkd?.findings ?? computed.salesVat?.findings ?? [])
+      : (computed.purchase?.findings ?? [])
+
+  const warningsOf = (target: Direction | "both"): Finding[] => {
+    const list = target === "both" ? [...findingsOf("sales"), ...findingsOf("purchase")] : findingsOf(target)
+    return list.filter((f) => f.severity === "error" || f.severity === "warn")
+  }
+
+  function requestDownload(target: Direction | "both") {
+    if (warningsOf(target).length > 0) {
+      setPendingDownload(target)
+      return
+    }
+    void download(target)
+  }
+
   async function downloadOne(dir: Direction) {
     await new Promise((r) => setTimeout(r, 20))
     const log = buildLog({
       adjustments: adjustmentsOf(dir),
       overrides: data.overrides[dir],
       catOverrides: dir === "sales" ? data.catOverrides : {},
+      findings: findingsOf(dir),
     })
     if (dir === "sales" && computed.hkd) {
       downloadBuffer(
@@ -199,7 +220,7 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
             </TabsList>
           </Tabs>
 
-          <Button variant="outline" size="sm" onClick={() => download("both")} disabled={busy !== null}>
+          <Button variant="outline" size="sm" onClick={() => requestDownload("both")} disabled={busy !== null}>
             {busy === "both" ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Download data-icon="inline-start" />}
             Tải cả 2 file (.xlsx)
           </Button>
@@ -215,7 +236,7 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
               {activeHkd.reconRows.length.toLocaleString("vi-VN")} hóa đơn · {activeHkd.detailRows.length.toLocaleString("vi-VN")} dòng hàng
             </CardDescription>
             <CardAction>
-              <Button onClick={() => download("sales")} disabled={busy !== null}>
+              <Button onClick={() => requestDownload("sales")} disabled={busy !== null}>
                 {busy === "sales" ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Download data-icon="inline-start" />}
                 Tải file Bán ra (.xlsx)
               </Button>
@@ -298,7 +319,7 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
               {activeVat.detailRows.length.toLocaleString("vi-VN")} dòng hàng
             </CardDescription>
             <CardAction>
-              <Button onClick={() => download(activeDir)} disabled={busy !== null}>
+              <Button onClick={() => requestDownload(activeDir)} disabled={busy !== null}>
                 {busy === activeDir ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <Download data-icon="inline-start" />}
                 Tải file {activeDir === "sales" ? "Bán ra" : "Mua vào"} (.xlsx)
               </Button>
@@ -360,6 +381,36 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
                   <AlertTitle>Đã tự bù tiền hàng (&gt; 5đ) cho {largeRoundAdj.length} hóa đơn</AlertTitle>
                   <AlertDescription>
                     Tool đã tự điều chỉnh dòng tiền hàng lớn nhất (trong ngưỡng ≤ 50.000đ) để khớp Tổng tiền chưa thuế. Xem chi tiết ở tab Nhật ký cân chỉnh.
+                  </AlertDescription>
+                </Alert>
+              )
+            })()}
+
+            {(() => {
+              const warns = warningsOf(activeDir)
+              if (!warns.length) return null
+              const errCount = warns.filter((f) => f.severity === "error").length
+              const warnCount = warns.filter((f) => f.severity === "warn").length
+              return (
+                <Alert variant={errCount > 0 ? "destructive" : "default"}>
+                  <AlertTriangle />
+                  <AlertTitle>
+                    Phát hiện {errCount > 0 ? `${errCount} lỗi` : ""}
+                    {errCount > 0 && warnCount > 0 ? " và " : ""}
+                    {warnCount > 0 ? `${warnCount} cảnh báo dữ liệu thô` : ""}
+                  </AlertTitle>
+                  <AlertDescription className="flex flex-col gap-1">
+                    <span>
+                      Vui lòng kiểm tra lại hóa đơn PDF gốc trước khi kê khai. Chi tiết cũng được ghi trong sheet Nhật ký xử lý và tô màu trong file Excel tải về.
+                    </span>
+                    <ul className="list-disc pl-4 text-xs">
+                      {warns.slice(0, 5).map((f) => (
+                        <li key={f.id}>
+                          <strong>{f.kyHieu || f.soHD ? `${f.kyHieu ?? ""}/${f.soHD ?? ""}` : "Hệ thống"}:</strong> {f.title} ({f.detail})
+                        </li>
+                      ))}
+                      {warns.length > 5 && <li>... và {warns.length - 5} cảnh báo khác (xem đầy đủ trong file Excel).</li>}
+                    </ul>
                   </AlertDescription>
                 </Alert>
               )
@@ -525,6 +576,52 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
           </CardContent>
         </Card>
       )}
+
+      <Dialog open={pendingDownload !== null} onOpenChange={(open) => !open && setPendingDownload(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="size-5 text-amber-600" />
+              Cảnh báo dữ liệu thô trước khi tải file
+            </DialogTitle>
+            <DialogDescription>
+              File dữ liệu có chứa lỗi đối chiếu hoặc cảnh báo bất thường. Bạn nên kiểm tra lại hóa đơn PDF gốc trước khi sử dụng để kê khai.
+            </DialogDescription>
+          </DialogHeader>
+          {pendingDownload && (() => {
+            const warns = warningsOf(pendingDownload)
+            return (
+              <div className="max-h-64 overflow-y-auto rounded-md border bg-muted/30 p-3 text-xs">
+                <ul className="flex list-disc flex-col gap-1.5 pl-4">
+                  {warns.slice(0, 10).map((f) => (
+                    <li key={f.id}>
+                      <span className={f.severity === "error" ? "font-semibold text-destructive" : "font-semibold text-amber-700"}>
+                        [{f.severity === "error" ? "LỖI" : "LƯU Ý"}] {f.kyHieu || f.soHD ? `${f.kyHieu ?? ""}/${f.soHD ?? ""}` : ""}
+                      </span>{" "}
+                      {f.title} — <span className="text-muted-foreground">{f.detail}</span>
+                    </li>
+                  ))}
+                  {warns.length > 10 && <li className="text-muted-foreground">... và {warns.length - 10} cảnh báo khác (được ghi đầy đủ trong sheet Nhật ký xử lý).</li>}
+                </ul>
+              </div>
+            )
+          })()}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPendingDownload(null)}>
+              Hủy để kiểm tra lại
+            </Button>
+            <Button
+              onClick={() => {
+                const t = pendingDownload
+                setPendingDownload(null)
+                if (t) void download(t)
+              }}
+            >
+              Vẫn tải xuống Excel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

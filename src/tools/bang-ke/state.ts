@@ -19,6 +19,7 @@ import type {
 export interface BangKeData {
   mode: Mode
   customer: string
+  customerHint?: string
   period: Period
   periodHint: string
   sales: LedgerFile | null
@@ -38,8 +39,9 @@ export function defaultPeriod(): Period {
 
 export function newBangKe(): BangKeData {
   return {
-    mode: "hkd",
+    mode: "company",
     customer: "",
+    customerHint: "",
     period: defaultPeriod(),
     periodHint: "",
     sales: null,

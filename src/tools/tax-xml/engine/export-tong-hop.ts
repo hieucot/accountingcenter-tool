@@ -281,7 +281,7 @@ export async function buildTongHopWorkbookBuffer(
       { formula: `MAX(0,S${rNum}-J${rNum}+T${rNum}-U${rNum})` },
       { formula: `MAX(0,-(S${rNum}-J${rNum}+T${rNum}-U${rNum}))` },
       g.ct42, { formula: `W${rNum}-X${rNum}` },
-      { formula: `IF(A${rNum}=CT!$B$6,COUNTIF($A$8:A${rNum},CT!$B$6),"")` },
+      { formula: `IF(AND(A${rNum}<>"",OR(CT!$B$6="Tất cả",CT!$B$6="",ISNUMBER(SEARCH(","&A${rNum}&",",","&SUBSTITUTE(CT!$B$6," ","")&",")))),MAX($Z$7:Z${rNum - 1})+1,"")` },
     ]
     vals.forEach((v, cIdx) => {
       const cell = row.getCell(cIdx + 1)
@@ -324,7 +324,7 @@ export async function buildTongHopWorkbookBuffer(
     { formula: `MAX(0,-(S${manualRowNum}-J${manualRowNum}+T${manualRowNum}-U${manualRowNum}))` },
     { formula: `IF(${manualActiveCond},Nhap_Lieu!$D$30,0)` },
     { formula: `W${manualRowNum}-X${manualRowNum}` },
-    { formula: `IF(A${manualRowNum}=CT!$B$6,COUNTIF($A$8:A${manualRowNum},CT!$B$6),"")` },
+    { formula: `IF(AND(A${manualRowNum}<>"",OR(CT!$B$6="Tất cả",CT!$B$6="",ISNUMBER(SEARCH(","&A${manualRowNum}&",",","&SUBSTITUTE(CT!$B$6," ","")&",")))),MAX($Z$7:Z${manualRowNum - 1})+1,"")` },
   ]
   manualVals.forEach((v, cIdx) => {
     const cell = manualRow.getCell(cIdx + 1)
@@ -336,7 +336,9 @@ export async function buildTongHopWorkbookBuffer(
   })
 
   for (let rNum = manualRowNum + 1; rNum <= Math.min(MAX_DATA_ROW, manualRowNum + 50); rNum++) {
-    wsData.getRow(rNum).getCell(26).value = { formula: `IF(A${rNum}=CT!$B$6,COUNTIF($A$8:A${rNum},CT!$B$6),"")` }
+    wsData.getRow(rNum).getCell(26).value = {
+      formula: `IF(AND(A${rNum}<>"",OR(CT!$B$6="Tất cả",CT!$B$6="",ISNUMBER(SEARCH(","&A${rNum}&",",","&SUBSTITUTE(CT!$B$6," ","")&",")))),MAX($Z$7:Z${rNum - 1})+1,"")`,
+    }
   }
   ;[8, 8, 13, 10, 12, 13, 12, 34, 14, 16, 16, 16, 16, 15, 16, 16, 16, 16, 16, 14, 14, 16, 16, 16, 16, 8].forEach(
     (w, i) => (wsData.getColumn(i + 1).width = w)
@@ -406,7 +408,7 @@ export async function buildTongHopWorkbookBuffer(
   cellYear.fill = selectFill
   cellYear.border = thinBorder
   cellYear.alignment = { horizontal: "center", vertical: "middle" }
-  cellYear.dataValidation = { type: "list", allowBlank: false, formulae: [`"${years.join(",")}"`] }
+  cellYear.dataValidation = { type: "list", allowBlank: false, formulae: [`"${["Tất cả", ...years].join(",")}"`] }
 
   wsCt.getCell("A8").value = "BÁO CÁO TỔNG HỢP TỜ KHAI"
   wsCt.getCell("A8").font = { ...bodyFont, bold: true }
@@ -446,14 +448,16 @@ export async function buildTongHopWorkbookBuffer(
     const rNum = 11 + idx
     const row = wsCt.getRow(rNum)
     const matchCond = `INDEX((Data!$A$8:$A$${MAX_DATA_ROW}=$B$6)*(Data!$B$8:$B$${MAX_DATA_ROW}="${pCode}")*(Data!$E$8:$E$${MAX_DATA_ROW}="Có"),0)`
-    const noteFormula = `IFERROR(INDEX(Data!$C$8:$C$${MAX_DATA_ROW},MATCH(1,${matchCond},0))&" ("&INDEX(Data!$G$8:$G$${MAX_DATA_ROW},MATCH(1,${matchCond},0))&")","")`
+    const noteFormula = `IF($B$6="Tất cả","",IFERROR(INDEX(Data!$C$8:$C$${MAX_DATA_ROW},MATCH(1,${matchCond},0))&" ("&INDEX(Data!$G$8:$G$${MAX_DATA_ROW},MATCH(1,${matchCond},0))&")",""))`
+    const sumCol = (col: string) =>
+      `IF($B$6="Tất cả",SUMIFS(Data!$${col}$8:$${col}$${MAX_DATA_ROW},Data!$B$8:$B$${MAX_DATA_ROW},"${pCode}",Data!$E$8:$E$${MAX_DATA_ROW},"Có"),SUMIFS(Data!$${col}$8:$${col}$${MAX_DATA_ROW},Data!$A$8:$A$${MAX_DATA_ROW},$B$6,Data!$B$8:$B$${MAX_DATA_ROW},"${pCode}",Data!$E$8:$E$${MAX_DATA_ROW},"Có"))`
     const vals: ExcelJS.CellValue[] = [
       { formula: `"${pCode}/"&$B$6` },
-      { formula: `SUMIFS(Data!$Q$8:$Q$${MAX_DATA_ROW},Data!$A$8:$A$${MAX_DATA_ROW},$B$6,Data!$B$8:$B$${MAX_DATA_ROW},"${pCode}",Data!$E$8:$E$${MAX_DATA_ROW},"Có")` },
-      { formula: `SUMIFS(Data!$R$8:$R$${MAX_DATA_ROW},Data!$A$8:$A$${MAX_DATA_ROW},$B$6,Data!$B$8:$B$${MAX_DATA_ROW},"${pCode}",Data!$E$8:$E$${MAX_DATA_ROW},"Có")` },
-      { formula: `SUMIFS(Data!$K$8:$K$${MAX_DATA_ROW},Data!$A$8:$A$${MAX_DATA_ROW},$B$6,Data!$B$8:$B$${MAX_DATA_ROW},"${pCode}",Data!$E$8:$E$${MAX_DATA_ROW},"Có")` },
-      { formula: `SUMIFS(Data!$L$8:$L$${MAX_DATA_ROW},Data!$A$8:$A$${MAX_DATA_ROW},$B$6,Data!$B$8:$B$${MAX_DATA_ROW},"${pCode}",Data!$E$8:$E$${MAX_DATA_ROW},"Có")` },
-      { formula: `SUMIFS(Data!$S$8:$S$${MAX_DATA_ROW},Data!$A$8:$A$${MAX_DATA_ROW},$B$6,Data!$B$8:$B$${MAX_DATA_ROW},"${pCode}",Data!$E$8:$E$${MAX_DATA_ROW},"Có")` },
+      { formula: sumCol("Q") },
+      { formula: sumCol("R") },
+      { formula: sumCol("K") },
+      { formula: sumCol("L") },
+      { formula: sumCol("S") },
       { formula: noteFormula },
     ]
     vals.forEach((v, cIdx) => {
@@ -491,7 +495,8 @@ export async function buildTongHopWorkbookBuffer(
   })
   hdrRowCt2.height = 24
 
-  for (let k = 1; k <= 20; k++) {
+  const botRowLimit = Math.max(20, sorted.length + 5)
+  for (let k = 1; k <= botRowLimit; k++) {
     const rNum = tbl2Start + 1 + k
     const row = wsCt.getRow(rNum)
     const mExpr = `MATCH(${k},Data!$Z$8:$Z$${MAX_DATA_ROW},0)`
@@ -621,39 +626,109 @@ export async function buildTongHopXlsmBuffer(
     zip.file("xl/worksheets/sheet1.xml", s1)
   }
 
-  // 2. sheet2.xml (Nhap_Lieu): cập nhật năm mặc định B9, kỳ gợi ý B10, ngày B14
+  // 2. sheet2.xml (Nhap_Lieu): dịch toàn bộ form lên 4 dòng (B9..B14 -> B5..B10, C18..D31 -> C14..D27) để khớp tuyệt đối tọa độ VBA modNhapLieu.LuuVaoData & XoaTrangForm
   const s2File = zip.file("xl/worksheets/sheet2.xml")
   if (s2File) {
     let s2 = await s2File.async("string")
-    s2 = s2.replace(/<c r="B9"([^/>]*)(?:\/>|>[\s\S]*?<\/c>)/, (_, attrs: string) => {
+    const hasOffsetBanner = /<row r="9"[^>]*>[\s\S]*?<c r="B9"/.test(s2)
+    if (hasOffsetBanner) {
+      s2 = s2.replace(/<sheetData>([\s\S]*?)<\/sheetData>/, (_, body: string) => {
+        const shifted = body
+          .replace(/<row r="[1-4]"[^>]*>(?:[\s\S]*?<\/row>)?|<row r="[1-4]"[^>]*\/>/g, "")
+          .replace(/<row r="(\d+)"/g, (_, r: string) => `<row r="${Number(r) - 4}"`)
+          .replace(/<c r="([A-Z]+)(\d+)"/g, (_, col: string, r: string) => `<c r="${col}${Number(r) - 4}"`)
+          .replace(/<f>([^<]*)<\/f>/g, (_, formula: string) => {
+            const shiftedF = formula.replace(/\b([A-Z]+)(\d+)\b/g, (__, col: string, r: string) => `${col}${Number(r) - 4}`)
+            return `<f>${shiftedF}</f>`
+          })
+        return `<sheetData>${shifted}</sheetData>`
+      })
+      s2 = s2
+        .replace(/<dimension ref="A1:D31"\/>/, `<dimension ref="A1:D27"/>`)
+        .replace(/topLeftCell="A9"/, `topLeftCell="A1"`)
+        .replace(/sqref="B(\d+)"/g, (_, r: string) => `sqref="B${Number(r) - 4}"`)
+        .replace(/<xdr:row>(\d+)<\/xdr:row>/g, (_, r: string) => `<xdr:row>${Math.max(0, Number(r) - 4)}</xdr:row>`)
+
+      const d1File = zip.file("xl/drawings/drawing1.xml")
+      if (d1File) {
+        const d1 = (await d1File.async("string")).replace(
+          /<xdr:row>(\d+)<\/xdr:row>/g,
+          (_, r: string) => `<xdr:row>${Math.max(0, Number(r) - 4)}</xdr:row>`
+        )
+        zip.file("xl/drawings/drawing1.xml", d1)
+      }
+      const vmlFile = zip.file("xl/drawings/vmlDrawing1.vml")
+      if (vmlFile) {
+        const vml = (await vmlFile.async("string")).replace(/<x:Anchor>([^<]+)<\/x:Anchor>/g, (_, coords: string) => {
+          const nums = coords.trim().split(/\s*,\s*/).map((n) => Number(n))
+          if (nums.length === 8 && nums.every((n) => Number.isFinite(n))) {
+            nums[2] = Math.max(0, nums[2] - 4)
+            nums[6] = Math.max(0, nums[6] - 4)
+            return `<x:Anchor>${nums.join(", ")}</x:Anchor>`
+          }
+          return `<x:Anchor>${coords}</x:Anchor>`
+        })
+        zip.file("xl/drawings/vmlDrawing1.vml", vml)
+      }
+    }
+
+    s2 = s2.replace(/<c r="B5"([^/>]*)(?:\/>|>[\s\S]*?<\/c>)/, (_, attrs: string) => {
       const clean = attrs.replace(/\s+t="[^"]*"/g, "")
       return typeof defaultYear === "number"
-        ? `<c r="B9"${clean}><v>${defaultYear}</v></c>`
-        : `<c r="B9"${clean} t="inlineStr"><is><t>${escXmlAttr(String(defaultYear))}</t></is></c>`
+        ? `<c r="B5"${clean}><v>${defaultYear}</v></c>`
+        : `<c r="B5"${clean} t="inlineStr"><is><t>${escXmlAttr(String(defaultYear))}</t></is></c>`
     })
+    s2 = s2.replace(/<c r="B6"([^/>]*)(?:\/>|>[\s\S]*?<\/c>)/, (_, attrs: string) => {
+      const clean = attrs.replace(/\s+t="[^"]*"/g, "")
+      return `<c r="B6"${clean} t="inlineStr"><is><t>${escXmlAttr(nextPeriod)}</t></is></c>`
+    })
+    const todayIso = new Date().toISOString().slice(0, 10)
     s2 = s2.replace(/<c r="B10"([^/>]*)(?:\/>|>[\s\S]*?<\/c>)/, (_, attrs: string) => {
       const clean = attrs.replace(/\s+t="[^"]*"/g, "")
-      return `<c r="B10"${clean} t="inlineStr"><is><t>${escXmlAttr(nextPeriod)}</t></is></c>`
+      return `<c r="B10"${clean} t="inlineStr"><is><t>${escXmlAttr(todayIso)}</t></is></c>`
     })
-    const todaySerial = isoDateToExcelSerial(new Date().toISOString().slice(0, 10))
-    if (todaySerial !== null) {
-      s2 = s2.replace(/<c r="B14"([^/>]*)(?:\/>|>[\s\S]*?<\/c>)/, (_, attrs: string) => {
-        const clean = attrs.replace(/\s+t="[^"]*"/g, "")
-        return `<c r="B14"${clean}><v>${todaySerial}</v></c>`
-      })
-    }
     zip.file("xl/worksheets/sheet2.xml", s2)
   }
 
-  // 3. sheet3.xml (Data): ghi danh sách dòng vào tblData (bắt đầu từ dòng 8)
+  // 3. sheet3.xml (Data): ghi danh sách dòng vào tblData (A:Y) + 4 cột phụ ẩn:
+  //    Z (STT_HieuLuc), AA (STT_DayDu) -> cho sheet CT lọc động theo B6
+  //    AB (STT_Nam), AC (PhatSinh) -> cho sheet TH tổng hợp động theo năm không cần Power Query
+  const maxHelperRow = Math.max(500, 7 + sorted.length + 100)
+  const makeYearMatchExpr = (r: number) =>
+    `OR(CT!$B$6=&quot;Tất cả&quot;,CT!$B$6=&quot;&quot;,ISNUMBER(SEARCH(&quot;,&quot;&amp;A${r}&amp;&quot;,&quot;,&quot;,&quot;&amp;SUBSTITUTE(CT!$B$6,&quot; &quot;,&quot;&quot;)&amp;&quot;,&quot;)))`
+  const makeHelperCellsXml = (r: number, effVal?: number, allVal?: number, yrRankVal?: number, phatSinhVal?: number) => {
+    const yExpr = makeYearMatchExpr(r)
+    const fZ = `IF(AND(A${r}&lt;&gt;&quot;&quot;,E${r}=&quot;Có&quot;,${yExpr}),MAX($Z$7:Z${r - 1})+1,&quot;&quot;)`
+    const fAA = `IF(AND(A${r}&lt;&gt;&quot;&quot;,${yExpr}),MAX($AA$7:AA${r - 1})+1,&quot;&quot;)`
+    const fAB = `IF(AND(A${r}&lt;&gt;&quot;&quot;,E${r}=&quot;Có&quot;,COUNTIFS($A$8:A${r},A${r},$E$8:E${r},&quot;Có&quot;)=1),MAX($AB$7:AB${r - 1})+1,&quot;&quot;)`
+    const fAC = `IF(A${r}=&quot;&quot;,&quot;&quot;,IF(V${r}&gt;0,V${r},-Y${r}))`
+    const cZ = effVal !== undefined ? `<c r="Z${r}" s="1"><f>${fZ}</f><v>${effVal}</v></c>` : `<c r="Z${r}" s="1" t="str"><f>${fZ}</f><v/></c>`
+    const cAA = allVal !== undefined ? `<c r="AA${r}" s="1"><f>${fAA}</f><v>${allVal}</v></c>` : `<c r="AA${r}" s="1" t="str"><f>${fAA}</f><v/></c>`
+    const cAB = yrRankVal !== undefined ? `<c r="AB${r}" s="1"><f>${fAB}</f><v>${yrRankVal}</v></c>` : `<c r="AB${r}" s="1" t="str"><f>${fAB}</f><v/></c>`
+    const cAC = phatSinhVal !== undefined ? `<c r="AC${r}" s="2"><f>${fAC}</f><v>${phatSinhVal}</v></c>` : `<c r="AC${r}" s="2" t="str"><f>${fAC}</f><v/></c>`
+    return `${cZ}${cAA}${cAB}${cAC}`
+  }
+
   const s3File = zip.file("xl/worksheets/sheet3.xml")
   if (s3File) {
     let s3 = await s3File.async("string")
+    let effCounter = 0
+    let allCounter = 0
+    let yrCounter = 0
+    const seenEffYears = new Set<string>()
     const rowsXml = sorted
       .map((item, idx) => {
         const r = 8 + idx
         const g = item.gtgt
         const isLatest = latestByPeriod.get(`${item.year}::${item.period}`) === idx ? "Có" : "Không"
+        const inDefaultYear = String(item.year) === String(defaultYear)
+        const effVal = inDefaultYear && isLatest === "Có" ? ++effCounter : undefined
+        const allVal = inDefaultYear ? ++allCounter : undefined
+        let yrRankVal: number | undefined
+        if (isLatest === "Có" && !seenEffYears.has(String(item.year))) {
+          seenEffYears.add(String(item.year))
+          yrRankVal = ++yrCounter
+        }
         const yrNum = Number(item.year)
         const cellA = Number.isFinite(yrNum) && yrNum > 0 ? numCellXml(`A${r}`, 3, yrNum) : inlineStrCell(`A${r}`, 3, item.year)
         const dateSerial = isoDateToExcelSerial(item.submitDate)
@@ -665,8 +740,9 @@ export async function buildTongHopXlsmBuffer(
         const ct40 = Math.max(0, delta)
         const ct41 = Math.max(0, -delta)
         const ct43 = ct41 - g.ct42
+        const phatSinh = ct40 > 0 ? ct40 : -ct43
         return [
-          `<row r="${r}" spans="1:25">`,
+          `<row r="${r}" spans="1:29">`,
           cellA,
           inlineStrCell(`B${r}`, 4, item.period),
           inlineStrCell(`C${r}`, 4, item.submitStatus),
@@ -692,12 +768,28 @@ export async function buildTongHopXlsmBuffer(
           `<c r="W${r}" s="2"><f>MAX(0,-(S${r}-J${r}+T${r}-U${r}))</f><v>${ct41}</v></c>`,
           numCellXml(`X${r}`, 2, g.ct42),
           `<c r="Y${r}" s="2"><f>W${r}-X${r}</f><v>${ct43}</v></c>`,
+          makeHelperCellsXml(r, effVal, allVal, yrRankVal, phatSinh),
           `</row>`,
         ].join("")
       })
       .join("")
 
-    s3 = s3.replace(/(<row r="8"[\s\S]*?)(<\/sheetData>)/, `${rowsXml}$2`)
+    const extraHelperRows: string[] = []
+    for (let r = 8 + sorted.length; r <= maxHelperRow; r++) {
+      extraHelperRows.push(`<row r="${r}" spans="26:29">${makeHelperCellsXml(r)}</row>`)
+    }
+
+    s3 = s3
+      .replace(
+        /<col min="26" max="16384"([^/]*)\/>/,
+        `<col min="26" max="29" width="8" style="20" hidden="1"/><col min="30" max="16384"$1/>`
+      )
+      .replace(
+        /(<row r="7"[^>]*>[\s\S]*?)(<\/row>)/,
+        `$1${inlineStrCell("Z7", 24, "STT_HieuLuc")}${inlineStrCell("AA7", 24, "STT_DayDu")}${inlineStrCell("AB7", 24, "STT_Nam")}${inlineStrCell("AC7", 24, "PhatSinh")}$2`
+      )
+      .replace(/<dimension ref="[^"]*"\/>/, `<dimension ref="A1:AC${maxHelperRow}"/>`)
+      .replace(/(<row r="8"[\s\S]*?)(<\/sheetData>)/, `${rowsXml}${extraHelperRows.join("")}$2`)
     zip.file("xl/worksheets/sheet3.xml", s3)
   }
 
@@ -715,6 +807,18 @@ export async function buildTongHopXlsmBuffer(
     return m ? `${m[3]}/${m[2]}/${m[1]}` : iso || ""
   }
 
+  const calcGtgt = (g: GtgtData) => {
+    const ct34 = g.ct26 + g.ct27
+    const ct35 = g.ct28
+    const ct36 = ct35 - g.ct25
+    const delta = ct36 - g.ct22 + g.ct37 - g.ct38
+    const ct40 = Math.max(0, delta)
+    const ct41 = Math.max(0, -delta)
+    const ct43 = ct41 - g.ct42
+    const phatSinh = ct40 > 0 ? ct40 : -ct43
+    return { banRa: ct34, thueBanRa: ct35, muaVao: g.ct23, thueMuaVao: g.ct24, phatSinh }
+  }
+
   const updateBannerCache = (xml: string) => {
     const ten = escXmlAttr(companyInfo.tenNNT || "")
     const mst = escXmlAttr(companyInfo.mst ? `MST: ${companyInfo.mst}` : "MST: ")
@@ -725,44 +829,68 @@ export async function buildTongHopXlsmBuffer(
       .replace(/(<c r="A3"[^>]*><f>[^<]*<\/f><v>)[^<]*(<\/v><\/c>)/, `$1${dchi}$2`)
   }
 
-  for (const sName of ["xl/worksheets/sheet2.xml", "xl/worksheets/sheet3.xml"]) {
-    const sf = zip.file(sName)
-    if (sf) zip.file(sName, updateBannerCache(await sf.async("string")))
-  }
+  const formulaStrCell = (ref: string, style: number, formula: string, val: string) =>
+    val
+      ? `<c r="${ref}" s="${style}" t="str"><f>${formula}</f><v>${escXmlAttr(val)}</v></c>`
+      : `<c r="${ref}" s="${style}" t="str"><f>${formula}</f><v/></c>`
+  const formulaNumCell = (ref: string, style: number, formula: string, val?: number) =>
+    val !== undefined
+      ? `<c r="${ref}" s="${style}"><f>${formula}</f><v>${val}</v></c>`
+      : `<c r="${ref}" s="${style}" t="str"><f>${formula}</f><v/></c>`
 
-  // 5. Cập nhật sẵn số liệu cho sheet4.xml (TH) + table2.xml để mở Excel lên thấy số ngay
+  const s3Banner = zip.file("xl/worksheets/sheet3.xml")
+  if (s3Banner) zip.file("xl/worksheets/sheet3.xml", updateBannerCache(await s3Banner.async("string")))
+
+  // 5. Cập nhật sheet4.xml (TH) dùng công thức Excel động (INDEX/MATCH theo Data!AB + SUMIFS)
+  // -> Tự cập nhật tức thời khi nhập tay từ Nhap_Lieu hoặc thêm dòng vào Data, không phụ thuộc Power Query Refresh
   const yearAgg = years.map((yr) => {
     let banRa = 0, thueBanRa = 0, muaVao = 0, thueMuaVao = 0, nopThue = 0
     sorted.forEach((item, idx) => {
       if (String(item.year) !== yr) return
       if (latestByPeriod.get(`${item.year}::${item.period}`) !== idx) return
-      const g = item.gtgt
-      const ct34 = g.ct26 + g.ct27
-      const ct35 = g.ct28
-      const ct36 = ct35 - g.ct25
-      banRa += ct34
-      thueBanRa += ct35
-      muaVao += g.ct23
-      thueMuaVao += g.ct24
-      nopThue += ct36
+      const c = calcGtgt(item.gtgt)
+      banRa += c.banRa
+      thueBanRa += c.thueBanRa
+      muaVao += c.muaVao
+      thueMuaVao += c.thueMuaVao
+      nopThue += c.phatSinh
     })
     return { yr, banRa, thueBanRa, muaVao, thueMuaVao, nopThue }
   })
 
+  const thSlots = Math.max(10, yearAgg.length + 5)
+  const totR = 8 + thSlots
   const s4File = zip.file("xl/worksheets/sheet4.xml")
   if (s4File) {
     let s4 = updateBannerCache(await s4File.async("string"))
-    const thRowsXml = yearAgg
-      .map((y, idx) => {
-        const r = 8 + idx
-        const sYear = idx === 0 ? 48 : 49
-        const sNum = idx === 0 ? 42 : 43
-        const yrNum = Number(y.yr)
-        const cA = Number.isFinite(yrNum) && yrNum > 0 ? numCellXml(`A${r}`, sYear, yrNum) : inlineStrCell(`A${r}`, sYear, y.yr)
-        return `<row r="${r}" spans="1:6" ht="26.1" customHeight="1">${cA}${numCellXml(`B${r}`, sNum, y.banRa)}${numCellXml(`C${r}`, sNum, y.thueBanRa)}${numCellXml(`D${r}`, sNum, y.muaVao)}${numCellXml(`E${r}`, sNum, y.thueMuaVao)}${numCellXml(`F${r}`, sNum, y.nopThue)}</row>`
-      })
-      .join("")
-    const totR = 8 + yearAgg.length
+    const thRows: string[] = []
+    for (let idx = 0; idx < thSlots; idx++) {
+      const k = idx + 1
+      const r = 8 + idx
+      const sYear = idx === 0 ? 48 : 49
+      const sNum = idx === 0 ? 42 : 43
+      const y = yearAgg[idx]
+      const mYr = `MATCH(${k},Data!$AB$8:$AB$${maxHelperRow},0)`
+      const fYear = `IFERROR(INDEX(Data!$A$8:$A$${maxHelperRow},${mYr}),&quot;&quot;)`
+      const sumIfs = (col: string) =>
+        `IF(A${r}=&quot;&quot;,&quot;&quot;,SUMIFS(Data!$${col}$8:$${col}$${maxHelperRow},Data!$A$8:$A$${maxHelperRow},A${r},Data!$E$8:$E$${maxHelperRow},&quot;Có&quot;))`
+      const yrNum = y ? Number(y.yr) : NaN
+      const cA = y
+        ? Number.isFinite(yrNum) && yrNum > 0
+          ? `<c r="A${r}" s="${sYear}"><f>${fYear}</f><v>${yrNum}</v></c>`
+          : formulaStrCell(`A${r}`, sYear, fYear, y.yr)
+        : `<c r="A${r}" s="${sYear}" t="str"><f>${fYear}</f><v/></c>`
+      thRows.push([
+        `<row r="${r}" spans="1:6" ht="26.1" customHeight="1">`,
+        cA,
+        formulaNumCell(`B${r}`, sNum, sumIfs("Q"), y?.banRa),
+        formulaNumCell(`C${r}`, sNum, sumIfs("R"), y?.thueBanRa),
+        formulaNumCell(`D${r}`, sNum, sumIfs("K"), y?.muaVao),
+        formulaNumCell(`E${r}`, sNum, sumIfs("L"), y?.thueMuaVao),
+        formulaNumCell(`F${r}`, sNum, sumIfs("AC"), y?.nopThue),
+        `</row>`,
+      ].join(""))
+    }
     const totBanRa = yearAgg.reduce((s, y) => s + y.banRa, 0)
     const totThueBanRa = yearAgg.reduce((s, y) => s + y.thueBanRa, 0)
     const totMuaVao = yearAgg.reduce((s, y) => s + y.muaVao, 0)
@@ -771,26 +899,45 @@ export async function buildTongHopXlsmBuffer(
     const thTotalXml = [
       `<row r="${totR}" spans="1:6" ht="27.95" customHeight="1" thickBot="1">`,
       inlineStrCell(`A${totR}`, 47, "Tổng cộng"),
-      `<c r="B${totR}" s="44"><f>SUBTOTAL(109,Table_ExternalData_1[Bán ra])</f><v>${totBanRa}</v></c>`,
-      `<c r="C${totR}" s="44"><f>SUBTOTAL(109,Table_ExternalData_1[Thuế Bán ra])</f><v>${totThueBanRa}</v></c>`,
-      `<c r="D${totR}" s="44"><f>SUBTOTAL(109,Table_ExternalData_1[Mua vào])</f><v>${totMuaVao}</v></c>`,
-      `<c r="E${totR}" s="44"><f>SUBTOTAL(109,Table_ExternalData_1[Thuế Mua vào])</f><v>${totThueMuaVao}</v></c>`,
-      `<c r="F${totR}" s="44"><f>SUBTOTAL(109,Table_ExternalData_1[Nộp thuế / Khấu trừ])</f><v>${totNopThue}</v></c>`,
+      `<c r="B${totR}" s="44"><f>SUM(B8:B${totR - 1})</f><v>${totBanRa}</v></c>`,
+      `<c r="C${totR}" s="44"><f>SUM(C8:C${totR - 1})</f><v>${totThueBanRa}</v></c>`,
+      `<c r="D${totR}" s="44"><f>SUM(D8:D${totR - 1})</f><v>${totMuaVao}</v></c>`,
+      `<c r="E${totR}" s="44"><f>SUM(E8:E${totR - 1})</f><v>${totThueMuaVao}</v></c>`,
+      `<c r="F${totR}" s="44"><f>SUM(F8:F${totR - 1})</f><v>${totNopThue}</v></c>`,
       `</row>`,
     ].join("")
 
-    s4 = s4.replace(/(<row r="8"[\s\S]*?)(<\/sheetData>)/, `${thRowsXml}${thTotalXml}$2`)
+    const thLastDataRow = Math.max(8, totR - 1)
+    s4 = s4
+      .replace(/<dimension ref="[^"]*"\/>/, `<dimension ref="A1:F${totR}"/>`)
+      .replace(/(<row r="8"[\s\S]*?)(<\/sheetData>)/, `${thRows.join("")}${thTotalXml}$2`)
+      .replace(/<conditionalFormatting sqref="F8:F\d+">/, `<conditionalFormatting sqref="F8:F${thLastDataRow}">`)
+      .replace(/<tableParts\b[^>]*>[\s\S]*?<\/tableParts>/, "")
     zip.file("xl/worksheets/sheet4.xml", s4)
 
-    const t2File = zip.file("xl/tables/table2.xml")
-    if (t2File) {
-      let t2 = await t2File.async("string")
-      t2 = t2.replace(/ref="A7:F\d+"/g, `ref="A7:F${totR}"`)
-      zip.file("xl/tables/table2.xml", t2)
+    for (const p of [
+      "xl/worksheets/_rels/sheet4.xml.rels",
+      "xl/tables/table2.xml",
+      "xl/tables/_rels/table2.xml.rels",
+      "xl/queryTables/queryTable1.xml",
+    ]) {
+      zip.remove(p)
     }
   }
 
-  // 6. Cập nhật sẵn số liệu cho sheet5.xml (CT) + table3.xml + table4.xml theo defaultYear
+  // 6. Cập nhật sheet5.xml (CT) dùng công thức Excel động liên kết trực tiếp Data!Z (bảng trên) & Data!AA (bảng dưới)
+  // -> Cả 2 bảng đều lọc tức thời khi đổi năm (hoặc chọn "Tất cả") ở B6 và tự hiện thêm kỳ nhập tay từ Nhap_Lieu
+  const yearRows = sorted
+    .map((item, idx) => ({ item, isLatest: latestByPeriod.get(`${item.year}::${item.period}`) === idx }))
+    .filter(({ item }) => String(item.year) === String(defaultYear))
+  const effRows = yearRows.filter((x) => x.isLatest)
+  const topSlots = Math.max(12, latestByPeriod.size + 12)
+  const topTotalRow = 10 + topSlots
+  const t2TitleRow = topTotalRow + 2
+  const t2HeaderRow = t2TitleRow + 1
+  const botSlots = Math.max(16, sorted.length + 16)
+  const botTotalRow = t2HeaderRow + botSlots + 1
+
   const s5File = zip.file("xl/worksheets/sheet5.xml")
   if (s5File) {
     let s5 = updateBannerCache(await s5File.async("string"))
@@ -801,58 +948,167 @@ export async function buildTongHopXlsmBuffer(
         : `<c r="B6"${clean} t="inlineStr"><is><t>${escXmlAttr(String(defaultYear))}</t></is></c>`
     })
 
-    const yearRows = sorted
-      .map((item, idx) => ({ item, isLatest: latestByPeriod.get(`${item.year}::${item.period}`) === idx }))
-      .filter(({ item }) => String(item.year) === String(defaultYear))
-    const effRows = yearRows.filter((x) => x.isLatest)
+    // Cập nhật dropdown chọn năm ở ô B6 gồm "Tất cả" + toàn bộ các năm có trong dữ liệu
+    const curYear = new Date().getFullYear()
+    const dropdownYears = [
+      ...new Set([
+        "2017", "2018", "2019", "2020", "2021", "2022", "2023", "2024", "2025", "2026",
+        String(curYear), String(curYear + 1),
+        ...years,
+      ]),
+    ].sort()
+    const dvList = ["Tất cả", ...dropdownYears].join(",")
+    s5 = s5.replace(
+      /(<dataValidation\b[^>]*sqref="B6"[^>]*><formula1>)[^<]*(<\/formula1>)/,
+      `$1"${escXmlAttr(dvList)}"$2`
+    )
 
-    const ct1RowsXml = effRows
-      .map(({ item }, idx) => {
-        const r = 10 + idx
-        const st = idx === 0 ? 50 : 41
-        const g = item.gtgt
-        const banRa = g.ct26 + g.ct27
-        const thueBanRa = g.ct28
-        const nopThue = thueBanRa - g.ct25
-        const note = `${item.submitStatus} (${fmtVnDate(item.submitDate)}) - ${item.source || "XML"}`
-        return `<row r="${r}" spans="1:7" ht="26.1" customHeight="1">${inlineStrCell(`A${r}`, st, `${item.period}/${item.year}`)}${numCellXml(`B${r}`, st, banRa)}${numCellXml(`C${r}`, st, thueBanRa)}${numCellXml(`D${r}`, st, g.ct23)}${numCellXml(`E${r}`, st, g.ct24)}${numCellXml(`F${r}`, st, nopThue)}${inlineStrCell(`G${r}`, st, note)}</row>`
-      })
-      .join("")
+    const ct1Rows: string[] = []
+    let topTotBanRa = 0, topTotThueBanRa = 0, topTotMuaVao = 0, topTotThueMuaVao = 0, topTotPhatSinh = 0
+    for (let idx = 0; idx < topSlots; idx++) {
+      const k = idx + 1
+      const r = 10 + idx
+      const stTxt = idx === 0 ? 50 : 41
+      const stNum = idx === 0 ? 51 : 46
+      const mTop = `MATCH(${k},Data!$Z$8:$Z$${maxHelperRow},0)`
+      const entry = effRows[idx]
+      const c = entry ? calcGtgt(entry.item.gtgt) : null
+      if (c) {
+        topTotBanRa += c.banRa
+        topTotThueBanRa += c.thueBanRa
+        topTotMuaVao += c.muaVao
+        topTotThueMuaVao += c.thueMuaVao
+        topTotPhatSinh += c.phatSinh
+      }
+      const kyNam = entry ? `${entry.item.period}/${entry.item.year}` : ""
+      const note = entry ? `${entry.item.submitStatus} (${fmtVnDate(entry.item.submitDate)}) - ${entry.item.source || "XML"}` : ""
+      ct1Rows.push([
+        `<row r="${r}" spans="1:7" ht="26.1" customHeight="1">`,
+        formulaStrCell(`A${r}`, stTxt, `IFERROR(INDEX(Data!$B$8:$B$${maxHelperRow},${mTop})&amp;&quot;/&quot;&amp;INDEX(Data!$A$8:$A$${maxHelperRow},${mTop}),&quot;&quot;)`, kyNam),
+        formulaNumCell(`B${r}`, stNum, `IFERROR(INDEX(Data!$Q$8:$Q$${maxHelperRow},${mTop}),&quot;&quot;)`, c?.banRa),
+        formulaNumCell(`C${r}`, stNum, `IFERROR(INDEX(Data!$R$8:$R$${maxHelperRow},${mTop}),&quot;&quot;)`, c?.thueBanRa),
+        formulaNumCell(`D${r}`, stNum, `IFERROR(INDEX(Data!$K$8:$K$${maxHelperRow},${mTop}),&quot;&quot;)`, c?.muaVao),
+        formulaNumCell(`E${r}`, stNum, `IFERROR(INDEX(Data!$L$8:$L$${maxHelperRow},${mTop}),&quot;&quot;)`, c?.thueMuaVao),
+        formulaNumCell(`F${r}`, stNum, `IFERROR(INDEX(Data!$AC$8:$AC$${maxHelperRow},${mTop}),&quot;&quot;)`, c?.phatSinh),
+        formulaStrCell(`G${r}`, stTxt, `IFERROR(INDEX(Data!$C$8:$C$${maxHelperRow},${mTop})&amp;&quot; (&quot;&amp;TEXT(INDEX(Data!$G$8:$G$${maxHelperRow},${mTop}),&quot;dd/mm/yyyy&quot;)&amp;&quot;) - &quot;&amp;INDEX(Data!$F$8:$F$${maxHelperRow},${mTop}),&quot;&quot;)`, note),
+        `</row>`,
+      ].join(""))
+    }
+    const ct1TotalXml = [
+      `<row r="${topTotalRow}" spans="1:7" ht="27.95" customHeight="1" thickBot="1">`,
+      inlineStrCell(`A${topTotalRow}`, 47, "Tổng cộng"),
+      `<c r="B${topTotalRow}" s="44"><f>SUM(B10:B${topTotalRow - 1})</f><v>${topTotBanRa}</v></c>`,
+      `<c r="C${topTotalRow}" s="44"><f>SUM(C10:C${topTotalRow - 1})</f><v>${topTotThueBanRa}</v></c>`,
+      `<c r="D${topTotalRow}" s="44"><f>SUM(D10:D${topTotalRow - 1})</f><v>${topTotMuaVao}</v></c>`,
+      `<c r="E${topTotalRow}" s="44"><f>SUM(E10:E${topTotalRow - 1})</f><v>${topTotThueMuaVao}</v></c>`,
+      `<c r="F${topTotalRow}" s="44"><f>SUM(F10:F${topTotalRow - 1})</f><v>${topTotPhatSinh}</v></c>`,
+      `<c r="G${topTotalRow}" s="47"><f>COUNTIF(A10:A${topTotalRow - 1},&quot;&lt;&gt;&quot;)</f><v>${effRows.length}</v></c>`,
+      `</row>`,
+    ].join("")
 
-    const t2TitleRow = Math.max(17, 11 + effRows.length)
-    const t2HeaderRow = t2TitleRow + 1
     const ct2HeaderXml = [
       `<row r="${t2TitleRow}" spans="1:8" ht="26.25" customHeight="1">${inlineStrCell(`A${t2TitleRow}`, 17, "BẢNG TỔNG HỢP ĐẦY ĐỦ CÁC LẦN NỘP")}</row>`,
       `<row r="${t2HeaderRow}" spans="1:8" ht="35.25" customHeight="1">${inlineStrCell(`A${t2HeaderRow}`, 21, "Kỳ/Năm")}${inlineStrCell(`B${t2HeaderRow}`, 21, "Bán ra")}${inlineStrCell(`C${t2HeaderRow}`, 21, "Thuế Bán ra")}${inlineStrCell(`D${t2HeaderRow}`, 21, "Mua vào")}${inlineStrCell(`E${t2HeaderRow}`, 21, "Thuế Mua vào")}${inlineStrCell(`F${t2HeaderRow}`, 21, "Nộp thuế / Khấu trừ")}${inlineStrCell(`G${t2HeaderRow}`, 21, "Trạng thái")}${inlineStrCell(`H${t2HeaderRow}`, 21, "Ghi chú")}</row>`,
     ].join("")
 
-    const ct2RowsXml = yearRows
-      .map(({ item, isLatest }, idx) => {
-        const r = t2HeaderRow + 1 + idx
-        const g = item.gtgt
-        const banRa = g.ct26 + g.ct27
-        const thueBanRa = g.ct28
-        const nopThue = thueBanRa - g.ct25
-        const note = `${item.submitStatus} (${fmtVnDate(item.submitDate)}) - ${item.source || "XML"}`
-        return `<row r="${r}" spans="1:8" ht="26.1" customHeight="1">${inlineStrCell(`A${r}`, 41, `${item.period}/${item.year}`)}${numCellXml(`B${r}`, 41, banRa)}${numCellXml(`C${r}`, 41, thueBanRa)}${numCellXml(`D${r}`, 41, g.ct23)}${numCellXml(`E${r}`, 41, g.ct24)}${numCellXml(`F${r}`, 41, nopThue)}${inlineStrCell(`G${r}`, 41, isLatest ? "Hiệu lực" : "Không hiệu lực")}${inlineStrCell(`H${r}`, 41, note)}</row>`
-      })
-      .join("")
+    const ct2Rows: string[] = []
+    let botTotBanRa = 0, botTotThueBanRa = 0, botTotMuaVao = 0, botTotThueMuaVao = 0, botTotPhatSinh = 0
+    for (let idx = 0; idx < botSlots; idx++) {
+      const k = idx + 1
+      const r = t2HeaderRow + 1 + idx
+      const stTxt = idx === 0 ? 50 : 41
+      const stNum = idx === 0 ? 51 : 46
+      const mBot = `MATCH(${k},Data!$AA$8:$AA$${maxHelperRow},0)`
+      const entry = yearRows[idx]
+      const c = entry ? calcGtgt(entry.item.gtgt) : null
+      if (c) {
+        botTotBanRa += c.banRa
+        botTotThueBanRa += c.thueBanRa
+        botTotMuaVao += c.muaVao
+        botTotThueMuaVao += c.thueMuaVao
+        botTotPhatSinh += c.phatSinh
+      }
+      const kyNam = entry ? `${entry.item.period}/${entry.item.year}` : ""
+      const statusText = entry
+        ? entry.item.submitStatus === "ChinhThuc"
+          ? "Chính thức"
+          : entry.item.soLan > 0
+            ? `Bổ sung lần ${entry.item.soLan}`
+            : entry.item.submitStatus
+        : ""
+      const note = entry
+        ? `${fmtVnDate(entry.item.submitDate)} - ${entry.item.source || "XML"}${entry.isLatest ? " (Hiệu lực)" : " (Đã thay thế)"}`
+        : ""
+      ct2Rows.push([
+        `<row r="${r}" spans="1:8" ht="26.1" customHeight="1">`,
+        formulaStrCell(`A${r}`, stTxt, `IFERROR(INDEX(Data!$B$8:$B$${maxHelperRow},${mBot})&amp;&quot;/&quot;&amp;INDEX(Data!$A$8:$A$${maxHelperRow},${mBot}),&quot;&quot;)`, kyNam),
+        formulaNumCell(`B${r}`, stNum, `IFERROR(INDEX(Data!$Q$8:$Q$${maxHelperRow},${mBot}),&quot;&quot;)`, c?.banRa),
+        formulaNumCell(`C${r}`, stNum, `IFERROR(INDEX(Data!$R$8:$R$${maxHelperRow},${mBot}),&quot;&quot;)`, c?.thueBanRa),
+        formulaNumCell(`D${r}`, stNum, `IFERROR(INDEX(Data!$K$8:$K$${maxHelperRow},${mBot}),&quot;&quot;)`, c?.muaVao),
+        formulaNumCell(`E${r}`, stNum, `IFERROR(INDEX(Data!$L$8:$L$${maxHelperRow},${mBot}),&quot;&quot;)`, c?.thueMuaVao),
+        formulaNumCell(`F${r}`, stNum, `IFERROR(INDEX(Data!$AC$8:$AC$${maxHelperRow},${mBot}),&quot;&quot;)`, c?.phatSinh),
+        formulaStrCell(`G${r}`, stTxt, `IFERROR(IF(INDEX(Data!$C$8:$C$${maxHelperRow},${mBot})=&quot;ChinhThuc&quot;,&quot;Chính thức&quot;,IF(INDEX(Data!$D$8:$D$${maxHelperRow},${mBot})&gt;0,&quot;Bổ sung lần &quot;&amp;INDEX(Data!$D$8:$D$${maxHelperRow},${mBot}),INDEX(Data!$C$8:$C$${maxHelperRow},${mBot}))),&quot;&quot;)`, statusText),
+        formulaStrCell(`H${r}`, stTxt, `IFERROR(TEXT(INDEX(Data!$G$8:$G$${maxHelperRow},${mBot}),&quot;dd/mm/yyyy&quot;)&amp;&quot; - &quot;&amp;INDEX(Data!$F$8:$F$${maxHelperRow},${mBot})&amp;IF(INDEX(Data!$E$8:$E$${maxHelperRow},${mBot})=&quot;Có&quot;,&quot; (Hiệu lực)&quot;,&quot; (Đã thay thế)&quot;),&quot;&quot;)`, note),
+        `</row>`,
+      ].join(""))
+    }
+    const ct2TotalXml = [
+      `<row r="${botTotalRow}" spans="1:8" ht="27.95" customHeight="1" thickBot="1">`,
+      inlineStrCell(`A${botTotalRow}`, 47, "Tổng cộng"),
+      `<c r="B${botTotalRow}" s="44"><f>SUM(B${t2HeaderRow + 1}:B${botTotalRow - 1})</f><v>${botTotBanRa}</v></c>`,
+      `<c r="C${botTotalRow}" s="44"><f>SUM(C${t2HeaderRow + 1}:C${botTotalRow - 1})</f><v>${botTotThueBanRa}</v></c>`,
+      `<c r="D${botTotalRow}" s="44"><f>SUM(D${t2HeaderRow + 1}:D${botTotalRow - 1})</f><v>${botTotMuaVao}</v></c>`,
+      `<c r="E${botTotalRow}" s="44"><f>SUM(E${t2HeaderRow + 1}:E${botTotalRow - 1})</f><v>${botTotThueMuaVao}</v></c>`,
+      `<c r="F${botTotalRow}" s="44"><f>SUM(F${t2HeaderRow + 1}:F${botTotalRow - 1})</f><v>${botTotPhatSinh}</v></c>`,
+      `<c r="G${botTotalRow}" s="47"><f>COUNTIF(A${t2HeaderRow + 1}:A${botTotalRow - 1},&quot;&lt;&gt;&quot;)</f><v>${yearRows.length}</v></c>`,
+      inlineStrCell(`H${botTotalRow}`, 47, ""),
+      `</row>`,
+    ].join("")
 
-    s5 = s5.replace(/(<row r="10"[\s\S]*?)(<\/sheetData>)/, `${ct1RowsXml}${ct2HeaderXml}${ct2RowsXml}$2`)
+    s5 = s5
+      .replace(/<dimension ref="[^"]*"\/>/, `<dimension ref="A1:H${botTotalRow}"/>`)
+      .replace(/(<row r="10"[\s\S]*?)(<\/sheetData>)/, `${ct1Rows.join("")}${ct1TotalXml}${ct2HeaderXml}${ct2Rows.join("")}${ct2TotalXml}$2`)
+      .replace(
+        /<conditionalFormatting sqref="F10:F\d+">/,
+        `<conditionalFormatting sqref="F10:F${topTotalRow - 1} F${t2HeaderRow + 1}:F${botTotalRow - 1}">`
+      )
+      .replace(/<tableParts\b[^>]*>[\s\S]*?<\/tableParts>/, "")
     zip.file("xl/worksheets/sheet5.xml", s5)
 
-    const t4File = zip.file("xl/tables/table4.xml")
-    if (t4File) {
-      let t4 = await t4File.async("string")
-      t4 = t4.replace(/ref="A9:G\d+"/g, `ref="A9:G${9 + Math.max(1, effRows.length)}"`)
-      zip.file("xl/tables/table4.xml", t4)
+    // Gỡ table3/table4 & queryTable2/queryTable3 cũ trên sheet CT (đã thay bằng công thức động) để OOXML sạch và không bị VBA RefreshStyle=0 gây lỗi 1004
+    for (const p of [
+      "xl/worksheets/_rels/sheet5.xml.rels",
+      "xl/tables/table3.xml",
+      "xl/tables/_rels/table3.xml.rels",
+      "xl/tables/table4.xml",
+      "xl/tables/_rels/table4.xml.rels",
+      "xl/queryTables/queryTable2.xml",
+      "xl/queryTables/queryTable3.xml",
+    ]) {
+      zip.remove(p)
     }
-    const t3File = zip.file("xl/tables/table3.xml")
-    if (t3File) {
-      let t3 = await t3File.async("string")
-      t3 = t3.replace(/ref="A\d+:H\d+"/g, `ref="A${t2HeaderRow}:H${t2HeaderRow + Math.max(1, yearRows.length)}"`)
-      zip.file("xl/tables/table3.xml", t3)
-    }
+  }
+
+  const ctFile = zip.file("[Content_Types].xml")
+  if (ctFile) {
+    let ctXml = await ctFile.async("string")
+    ctXml = ctXml.replace(
+      /<Override PartName="\/xl\/(?:tables\/table[234]|queryTables\/queryTable[123])\.xml"[^>]*\/>/g,
+      ""
+    )
+    zip.file("[Content_Types].xml", ctXml)
+  }
+
+  // 7. Gỡ ExternalData cũ trên TH & CT + bật fullCalcOnLoad trong workbook.xml
+  const wbFile = zip.file("xl/workbook.xml")
+  if (wbFile) {
+    let wbXml = await wbFile.async("string")
+    wbXml = wbXml
+      .replace(/<definedName name="ExternalData_[12]" localSheetId="[34]"[^>]*>[^<]*<\/definedName>/g, "")
+      .replace(/<calcPr\b([^>]*?)\/>/, (_, attrs: string) =>
+        /fullCalcOnLoad=/.test(attrs) ? `<calcPr${attrs}/>` : `<calcPr${attrs} fullCalcOnLoad="1"/>`
+      )
+    zip.file("xl/workbook.xml", wbXml)
   }
 
   zip.remove("xl/calcChain.xml")
@@ -860,7 +1116,16 @@ export async function buildTongHopXlsmBuffer(
   return { buffer, count: sorted.length, defaultYear }
 }
 
-export async function exportTongHopFromRecords(records: TaxRecord[]) {
+export async function buildTongHopExcelForRecords(
+  records: TaxRecord[],
+  templateBuf?: ArrayBuffer | Uint8Array
+): Promise<{
+  buffer: ArrayBuffer
+  outName: string
+  mime: string
+  count: number
+  defaultYear: string | number
+}> {
   const gtgtRecords = records.filter((r) => r.category === "TK" && r.meta?.formCode === "01-GTGT" && r.meta?.gtgt)
   if (!gtgtRecords.length) throw new Error("Không có tờ khai 01/GTGT nào để tổng hợp.")
   const firstMeta = gtgtRecords[gtgtRecords.length - 1].meta
@@ -881,22 +1146,26 @@ export async function exportTongHopFromRecords(records: TaxRecord[]) {
   }
   const dateTag = new Date().toISOString().slice(0, 10)
   try {
-    const res = await buildTongHopXlsmBuffer(items, company)
-    const outName = `Tong_hop_to_khai_${dateTag}.xlsm`
-    downloadBlob(
-      new Blob([res.buffer], { type: "application/vnd.ms-excel.sheet.macroEnabled.12" }),
-      outName
-    )
-    return { outName, ...res }
+    const res = await buildTongHopXlsmBuffer(items, company, templateBuf)
+    return {
+      ...res,
+      outName: `Tong_hop_to_khai_${dateTag}.xlsm`,
+      mime: "application/vnd.ms-excel.sheet.macroEnabled.12",
+    }
   } catch {
     const res = await buildTongHopWorkbookBuffer(items, company)
-    const outName = `Tong_hop_to_khai_${dateTag}.xlsx`
-    downloadBlob(
-      new Blob([res.buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
-      outName
-    )
-    return { outName, ...res }
+    return {
+      ...res,
+      outName: `Tong_hop_to_khai_${dateTag}.xlsx`,
+      mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }
   }
+}
+
+export async function exportTongHopFromRecords(records: TaxRecord[]) {
+  const res = await buildTongHopExcelForRecords(records)
+  downloadBlob(new Blob([res.buffer], { type: res.mime }), res.outName)
+  return res
 }
 
 export async function mergeExcelAndExport(file: File, records: TaxRecord[]) {

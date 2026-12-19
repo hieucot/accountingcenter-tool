@@ -4,6 +4,8 @@ import { CAT_INFO } from "./hkd-sales"
 import type { HkdResult, LogRow, MaspData, VatResult } from "./types"
 
 const headerFill: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F4E78" } }
+const errorFill: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFE4E6" } }
+const warnFill: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF3CD" } }
 const headerFont = { name: "Calibri", size: 11, bold: true, color: { argb: "FFFFFFFF" } }
 const baseFont = { name: "Calibri", size: 11 }
 const boldFont = { name: "Calibri", size: 11, bold: true }
@@ -23,7 +25,12 @@ function styleHeader(row: ExcelJS.Row, border = true) {
 function addLogSheet(wb: ExcelJS.Workbook, log: LogRow[]) {
   const ws = wb.addWorksheet("Nhật ký xử lý", { views: [{ state: "frozen", ySplit: 1 }] })
   styleHeader(ws.addRow(["Nhóm", "Đối tượng", "Nội dung", "Giá trị / Quyết định"]))
-  for (const l of log) ws.addRow([l.group, l.ref, l.content, l.value]).font = baseFont
+  for (const l of log) {
+    const row = ws.addRow([l.group, l.ref, l.content, l.value])
+    row.font = baseFont
+    if (l.group.startsWith("Cảnh báo lỗi")) row.eachCell((c) => (c.fill = errorFill))
+    else if (l.group.startsWith("Cảnh báo dữ liệu")) row.eachCell((c) => (c.fill = warnFill))
+  }
   if (!log.length) ws.addRow(["", "", "Không có điều chỉnh hoặc quyết định nào.", ""])
   ws.columns = [{ width: 24 }, { width: 26 }, { width: 70 }, { width: 34 }]
 }
@@ -132,7 +139,14 @@ export async function buildHkdWorkbook(res: HkdResult, masp: MaspData, log: LogR
 }
 
 export async function buildVatWorkbook(res: VatResult, hdr: string[], log: LogRow[]): Promise<ArrayBuffer> {
-  const { detailRows, origPeriodRows, reconRows, processedRawRows, sums, isCompany, direction } = res
+  const { detailRows, origPeriodRows, reconRows, processedRawRows, sums, isCompany, direction, findings } = res
+  const errorInvKeys = new Set<string>()
+  const warnInvKeys = new Set<string>()
+  for (const f of findings) {
+    const key = f.invKey ?? `${f.kyHieu ?? ""}||${f.soHD ?? ""}`
+    if (f.severity === "error") errorInvKeys.add(key)
+    else if (f.severity === "warn") warnInvKeys.add(key)
+  }
   const wb = new ExcelJS.Workbook()
 
   const wsDetail = wb.addWorksheet("Chi tiết", { views: [{ state: "frozen", ySplit: 1 }] })
@@ -146,6 +160,9 @@ export async function buildVatWorkbook(res: VatResult, hdr: string[], log: LogRo
       { formula: `J${rIdx}+L${rIdx}`, result: d.tt + d.tax }, d.ghiChu,
     ])
     row.font = baseFont
+    const invKey = `${d.kyHieu}||${d.soHD}`
+    if (errorInvKeys.has(invKey)) row.eachCell((c) => (c.fill = errorFill))
+    else if (warnInvKeys.has(invKey)) row.eachCell((c) => (c.fill = warnFill))
     row.getCell(3).numFmt = "dd/mm/yyyy"
     row.getCell(8).numFmt = "#,##0.##"
     row.getCell(9).numFmt = "#,##0.##"
@@ -240,6 +257,9 @@ export async function buildVatWorkbook(res: VatResult, hdr: string[], log: LogRo
   for (const r of reconRows) {
     const row = wsRecon.addRow([r.kyHieu, r.soHD, r.ngay, r.tenDoiTac, r.trangThai, r.outTH, r.hdTH, r.diffTH, r.outTax, r.hdTax, r.diffTax, r.outPay, r.hdPay, r.diffPay])
     row.font = baseFont
+    const invKey = `${r.kyHieu}||${r.soHD}`
+    if (errorInvKeys.has(invKey) || r.diffTH !== 0 || r.diffTax !== 0 || r.diffPay !== 0) row.eachCell((c) => (c.fill = errorFill))
+    else if (warnInvKeys.has(invKey)) row.eachCell((c) => (c.fill = warnFill))
     row.getCell(3).numFmt = "dd/mm/yyyy"
     fmt(row, [6, 7, 8, 9, 10, 11, 12, 13, 14])
   }

@@ -7,7 +7,6 @@ import {
   ChevronDown,
   Download,
   FileArchive,
-  FileSpreadsheet,
   FileText,
   FolderOpen,
   FolderUp,
@@ -35,7 +34,8 @@ import { Input } from "@/components/ui/input"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { getCase, type ToolCase } from "@/lib/case-storage"
 import { cn } from "@/lib/utils"
-import { exportTongHopFromRecords, mergeExcelAndExport } from "./engine/export-tong-hop"
+import { buildGntSummaryWorkbookBuffer } from "./engine/export-gnt-summary"
+import { buildTongHopExcelForRecords, mergeExcelAndExport } from "./engine/export-tong-hop"
 import {
   ensureItaxInitialized,
   getItaxStatus,
@@ -45,11 +45,11 @@ import {
   subscribeItaxStatus,
   type ItaxStatus,
 } from "./engine/itax-xslt"
+import { allocateUniqueArchivePath, getArchiveDir } from "./engine/organize"
 import {
   analyzeXmlFile,
   attachCompanionPdfs,
   hasPendingRename,
-  renameHandle,
   resolveCollisions,
   scanDirectory,
 } from "./engine/parser"
@@ -90,7 +90,6 @@ export default function TaxXmlTool() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [records, setRecords] = useState<TaxRecord[]>([])
   const [folderLabel, setFolderLabel] = useState("Chưa chọn thư mục")
-  const [hasDirHandle, setHasDirHandle] = useState(false)
   const [filter, setFilter] = useState<TaxFilter>("ALL")
   const [search, setSearch] = useState("")
   const [recursive, setRecursive] = useState(true)
@@ -125,7 +124,6 @@ export default function TaxXmlTool() {
       if (c && c.toolId === "tax-xml") {
         setRecords(hydrateRecords(c.data.records))
         setFolderLabel(c.data.folderLabel || "Case đã lưu")
-        setHasDirHandle(false)
         setActiveCaseId(c.id)
         setDirty(false)
       }
@@ -145,7 +143,7 @@ export default function TaxXmlTool() {
       return
     }
     try {
-      const dirHandle = await picker({ mode: "readwrite" })
+      const dirHandle = await picker({ mode: "read" })
       const { xmls, pdfs } = await scanDirectory(dirHandle, "", recursive)
       const analyzed: TaxRecord[] = []
       for (const item of xmls) {
@@ -155,7 +153,6 @@ export default function TaxXmlTool() {
       resolveCollisions(analyzed)
       setRecords(analyzed)
       setFolderLabel(`Thư mục: ${dirHandle.name}`)
-      setHasDirHandle(true)
       setDirty(true)
       const totalPdf = analyzed.reduce((s, r) => s + (r.companionPdfs?.length || 0), 0)
       const tbCount = analyzed.filter((r) => r.category === "TB").length
@@ -183,7 +180,6 @@ export default function TaxXmlTool() {
     resolveCollisions(analyzed)
     setRecords(analyzed)
     setFolderLabel("Chế độ file rời")
-    setHasDirHandle(false)
     setDirty(true)
     const tbCount = analyzed.filter((r) => r.category === "TB").length
     const totalPdf = analyzed.reduce((s, r) => s + (r.companionPdfs?.length || 0), 0)
@@ -232,116 +228,95 @@ export default function TaxXmlTool() {
     }
   }
 
-  async function handleExecuteRename() {
-    const targets = records.filter((r) => r.checked && hasPendingRename(r) && r.handle)
-    if (!targets.length) return
-    let success = 0, pdfSuccess = 0, failed = 0
-    const next = [...records]
-    for (const rec of targets) {
-      try {
-        if (rec.oldName !== rec.newName && rec.handle && rec.parentDirHandle) {
-          rec.handle = await renameHandle(rec.handle, rec.parentDirHandle, rec.oldName, rec.newName)
-          rec.oldName = rec.newName
-          success++
-        }
-        const newStem = getStem(rec.newName)
-        if (rec.companionPdfs?.length) {
-          for (let i = 0; i < rec.companionPdfs.length; i++) {
-            const pdf = rec.companionPdfs[i]
-            if (!pdf.handle || !pdf.parentDirHandle) continue
-            const newPdfName = i === 0 ? `${newStem}.pdf` : `${newStem}_${i + 1}.pdf`
-            if (pdf.file.name !== newPdfName) {
-              pdf.handle = await renameHandle(pdf.handle, pdf.parentDirHandle, pdf.file.name, newPdfName)
-              pdf.file = await pdf.handle.getFile()
-              pdfSuccess++
-            }
-          }
-        }
-        rec.status = "DA_DOI"
-        rec.checked = false
-      } catch (err) {
-        failed++
-        rec.note = "Lỗi: " + (err as Error).message
-      }
-    }
-    setRecords(next)
-    setDirty(true)
-    toast.success(`Hoàn tất: Đã đổi tên ${success} XML + ${pdfSuccess} PDF${failed ? `, lỗi ${failed} file` : ""}.`)
-  }
-
   async function handleDownloadRenamed() {
     const targets = records.filter((r) => r.checked && r.category !== "ERR")
     if (!targets.length) return
-    const filesToExport: { name: string; content: File | string }[] = []
-    for (const rec of targets) {
-      filesToExport.push({ name: rec.newName, content: rec.file || rec.rawXml })
-      const newStem = getStem(rec.newName)
-      ;(rec.companionPdfs || []).forEach((pdf, i) => {
-        filesToExport.push({ name: i === 0 ? `${newStem}.pdf` : `${newStem}_${i + 1}.pdf`, content: pdf.file })
-      })
-    }
-    if (filesToExport.length === 1) {
-      const f = filesToExport[0]
-      downloadBlob(typeof f.content === "string" ? new Blob([f.content], { type: "text/xml" }) : f.content, f.name)
-      toast.success(`Đã tải về: ${f.name}`)
-      return
-    }
     const zip = new JSZip()
-    for (const item of filesToExport) zip.file(item.name, item.content)
-    const blob = await zip.generateAsync({ type: "blob" })
-    downloadBlob(blob, `Ho_So_Thue_Da_Doi_Ten_${new Date().toISOString().slice(0, 10)}.zip`)
-    toast.success(`Đã đóng gói & tải về ${filesToExport.length} file (.zip).`)
-  }
+    const usedPaths = new Set<string>()
+    let fileCount = 0
+    let pdfCreated = 0
+    let pdfFailed = 0
 
-  async function handleBatchPdf() {
-    const targets = records.filter((r) => r.checked && r.category !== "ERR" && !r.isPdfOnly)
-    if (!targets.length) return
-    const zip = !hasDirHandle ? new JSZip() : null
-    let created = 0, skipped = 0, failed = 0
-    for (let i = 0; i < targets.length; i++) {
-      const rec = targets[i]
-      setBusyBatch(`Đang xuất PDF (${i + 1}/${targets.length})`)
-      const pdfName = `${getStem(rec.newName)}.pdf`
-      if (hasDirHandle && rec.parentDirHandle) {
+    const xmlNeedPdf = targets.filter((r) => !r.isPdfOnly && !(r.companionPdfs && r.companionPdfs.length > 0))
+    let pdfIdx = 0
+
+    try {
+      for (const rec of targets) {
+        const dir = getArchiveDir(rec)
+        const mainPath = allocateUniqueArchivePath(usedPaths, dir, rec.newName)
+        zip.file(mainPath, rec.file || rec.rawXml)
+        fileCount++
+
+        const newStem = getStem(rec.newName)
+        if (rec.companionPdfs?.length) {
+          rec.companionPdfs.forEach((pdf, i) => {
+            const pdfName = i === 0 ? `${newStem}.pdf` : `${newStem}_${i + 1}.pdf`
+            const pdfPath = allocateUniqueArchivePath(usedPaths, dir, pdfName)
+            zip.file(pdfPath, pdf.file)
+            fileCount++
+          })
+        } else if (!rec.isPdfOnly) {
+          pdfIdx++
+          setBusyBatch(`Đang xuất PDF (${pdfIdx}/${xmlNeedPdf.length})...`)
+          try {
+            const pdfBlob = await generateTextPdfBlob(rec)
+            const pdfPath = allocateUniqueArchivePath(usedPaths, dir, `${newStem}.pdf`)
+            zip.file(pdfPath, pdfBlob)
+            fileCount++
+            pdfCreated++
+          } catch {
+            pdfFailed++
+          }
+        }
+      }
+
+      const summaryAdded: string[] = []
+      const dateTag = new Date().toISOString().slice(0, 10)
+
+      // File Excel tổng hợp tờ khai trong TO_KHAI/
+      const hasGtgt = targets.some((r) => r.category === "TK" && r.meta?.formCode === "01-GTGT" && r.meta?.gtgt)
+      if (hasGtgt) {
+        setBusyBatch("Đang tạo Excel tổng hợp tờ khai...")
         try {
-          await rec.parentDirHandle.getFileHandle(pdfName, { create: false })
-          skipped++
-          continue
+          const th = await buildTongHopExcelForRecords(targets)
+          zip.file(`TO_KHAI/${th.outName}`, th.buffer)
+          summaryAdded.push(`TO_KHAI/${th.outName}`)
         } catch {
-          // not found -> create
+          // bỏ qua nếu không tạo được tổng hợp tờ khai
         }
       }
-      try {
-        const pdfBlob = await generateTextPdfBlob(rec)
-        if (hasDirHandle && rec.parentDirHandle) {
-          const fh = await rec.parentDirHandle.getFileHandle(pdfName, { create: true })
-          const writable = await fh.createWritable()
-          await writable.write(pdfBlob)
-          await writable.close()
-        } else if (zip) {
-          zip.file(pdfName, pdfBlob)
+
+      // File Excel tổng hợp Giấy nộp thuế trong GNT/
+      const hasGnt = targets.some((r) => r.category === "GNT")
+      if (hasGnt) {
+        setBusyBatch("Đang tạo Excel tổng hợp GNT...")
+        try {
+          const gntSum = await buildGntSummaryWorkbookBuffer(targets)
+          const gntExcelName = `Tong_hop_GNT_${dateTag}.xlsx`
+          zip.file(`GNT/${gntExcelName}`, gntSum.buffer)
+          summaryAdded.push(`GNT/${gntExcelName}`)
+        } catch {
+          // bỏ qua nếu không tạo được tổng hợp GNT
         }
-        created++
-      } catch {
-        failed++
       }
+
+      setBusyBatch("Đang đóng gói .zip...")
+      const blob = await zip.generateAsync({ type: "blob" })
+      downloadBlob(blob, `Ho_So_Thue_Da_Doi_Ten_${dateTag}.zip`)
+      toast.success(
+        `Đã đóng gói ${fileCount} file (gồm ${pdfCreated} PDF tạo mới${pdfFailed ? `, lỗi ${pdfFailed} PDF` : ""})${summaryAdded.length ? ` + ${summaryAdded.length} file Excel tổng hợp` : ""}.`
+      )
+    } finally {
+      setBusyBatch(null)
     }
-    if (!hasDirHandle && zip && created > 0) {
-      const zipBlob = await zip.generateAsync({ type: "blob" })
-      downloadBlob(zipBlob, `Ho_So_Thue_PDF_${new Date().toISOString().slice(0, 10)}.zip`)
-    }
-    setBusyBatch(null)
-    toast.success(
-      `Xuất PDF hàng loạt: ${created} file (${hasDirHandle ? "đã lưu vào thư mục" : "đã đóng gói .zip"})${skipped ? `, bỏ qua ${skipped}` : ""}${failed ? `, lỗi ${failed}` : ""}.`
-    )
   }
 
   function handleExportCsv() {
-    const lines = [["Loai", "DuongDanCu", "TenCu", "TenMoi", "PdfDiKem", "ThongTin", "TrangThai"].join(",")]
+    const lines = [["Loai", "ThuMucDich", "DuongDanCu", "TenCu", "TenMoi", "PdfDiKem", "ThongTin", "TrangThai"].join(",")]
     for (const r of records) {
       const pdfNames = (r.companionPdfs || []).map((p) => p.file.name).join("; ")
       lines.push(
-        [r.category, r.relPath, r.oldName, r.newName, pdfNames, r.summary, r.status]
+        [r.category, getArchiveDir(r), r.relPath, r.oldName, r.newName, pdfNames, r.summary, r.status]
           .map((v) => `"${String(v || "").replace(/"/g, '""')}"`)
           .join(",")
       )
@@ -393,7 +368,6 @@ export default function TaxXmlTool() {
   }, [records, filter, search])
 
   const checkedCount = records.filter((r) => r.checked).length
-  const directRenameCount = records.filter((r) => r.checked && hasPendingRename(r) && r.handle).length
   const allChecked = filtered.length > 0 && filtered.every((r) => r.category === "ERR" || r.checked)
 
   const defaultCaseName = useMemo(() => {
@@ -418,7 +392,7 @@ export default function TaxXmlTool() {
         actions={
           <>
             <Button onClick={handlePickDir}>
-              <FolderOpen /> Chọn thư mục (Đổi tên trực tiếp)
+              <FolderOpen /> Chọn thư mục
             </Button>
             <Button variant="outline" onClick={() => fileInputRef.current?.click()}>
               <FileText /> Chọn file XML / PDF
@@ -478,7 +452,6 @@ export default function TaxXmlTool() {
               onClick={() => {
                 setRecords([])
                 setFolderLabel("Chưa chọn thư mục")
-                setHasDirHandle(false)
                 setDirty(false)
                 toast.success("Đã làm mới danh sách.")
               }}
@@ -526,7 +499,6 @@ export default function TaxXmlTool() {
         onLoad={(c: ToolCase<TaxCaseData>) => {
           setRecords(hydrateRecords(c.data.records))
           setFolderLabel(c.data.folderLabel || c.name)
-          setHasDirHandle(false)
           setActiveCaseId(c.id)
           setDirty(false)
           setSearchParams({ case: c.id }, { replace: true })
@@ -540,7 +512,6 @@ export default function TaxXmlTool() {
         onNew={() => {
           setRecords([])
           setFolderLabel("Chưa chọn thư mục")
-          setHasDirHandle(false)
           setActiveCaseId(null)
           setDirty(false)
           setSearchParams({}, { replace: true })
@@ -610,7 +581,7 @@ export default function TaxXmlTool() {
               <UploadCloud className="size-10 text-muted-foreground" />
               <div className="text-base font-semibold tracking-tight">Kéo thả file XML / PDF vào đây hoặc chọn thư mục</div>
               <p className="max-w-lg text-sm text-muted-foreground">
-                Dùng <strong className="font-medium text-foreground">Chọn thư mục</strong> (Chrome / Edge) để đổi tên trực tiếp trên ổ cứng, hoặc kéo thả file để xem trước, xuất PDF và tải script đổi tên.
+                Chọn thư mục hoặc kéo thả file để xem trước A4 và tải gói .zip đã đổi tên, phân thư mục kèm PDF &amp; Excel tổng hợp.
               </p>
               <Button size="sm" variant="outline" type="button" onClick={(e) => { e.stopPropagation(); handlePickDir() }}>
                 Mở thư mục ngay
@@ -642,28 +613,9 @@ export default function TaxXmlTool() {
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t p-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button disabled={!directRenameCount} onClick={handleExecuteRename}>
-                    Đổi tên trực tiếp ({directRenameCount})
-                  </Button>
-                  <Button variant="outline" disabled={!checkedCount} onClick={handleDownloadRenamed}>
-                    <Download /> Tải về file đã đổi tên ({checkedCount})
-                  </Button>
-                  <Button variant="secondary" size="sm" disabled={!checkedCount || busyBatch !== null} onClick={handleBatchPdf}>
-                    {busyBatch ? <Loader2 className="animate-spin" /> : null}
-                    {busyBatch ?? `Xuất PDF hàng loạt (${checkedCount})`}
-                  </Button>
-                  <Button
-                    variant="outline" size="sm" disabled={!stats.gtgtCount}
-                    onClick={async () => {
-                      try {
-                        const res = await exportTongHopFromRecords(records)
-                        toast.success(`Đã xuất ${res.outName} (${res.count} bản ghi, năm ${res.defaultYear}).`)
-                      } catch (err) {
-                        toast.error((err as Error).message)
-                      }
-                    }}
-                  >
-                    <FileSpreadsheet /> Xuất Tổng hợp tờ khai (.xlsm)
+                  <Button disabled={!checkedCount || busyBatch !== null} onClick={handleDownloadRenamed}>
+                    {busyBatch ? <Loader2 className="animate-spin" /> : <Download />}
+                    {busyBatch ?? `Tải về file đã đổi tên + PDF (${checkedCount})`}
                   </Button>
                   <Button variant="outline" size="sm" onClick={() => mergeInputRef.current?.click()}>
                     Cập nhật từ Excel cũ (.xlsm/.xlsx)

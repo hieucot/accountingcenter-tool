@@ -84,6 +84,7 @@ interface Item {
   hasRateCell: boolean
   tax: number
   notes: string[]
+  tinhChatDong: string
 }
 
 export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult {
@@ -311,35 +312,45 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
       items.push({
         rawIdx, r, tenHang, dvt, sl: Number(rawSL) || 0, donGia: Number(rawDG) || 0, tt: roundHalfUp(tt),
         tsLabel: tsObj.label, tsRate: tsObj.rate, hasRateCell: rateCell !== null && rateCell !== "",
-        tax: roundHalfUp(tax), notes: itemNotes,
+        tax: roundHalfUp(tax), notes: itemNotes, tinhChatDong: str(val(r, "tinhChatDong")),
       })
     }
 
+    const isNoteRow = (it: Item) => {
+      const tc = it.tinhChatDong.toLowerCase()
+      return tc.includes("ghi chú") || tc.includes("diễn giải")
+    }
     const isCK = (it: Item) => {
+      if (isNoteRow(it)) return false
+      const tc = it.tinhChatDong.toUpperCase()
       const up = it.tenHang.toUpperCase()
-      return up.includes("CHIẾT KHẤU") || up.includes("CKTM")
+      return tc.includes("CHIẾT KHẤU") || up.includes("CHIẾT KHẤU") || up.includes("CKTM")
     }
 
-    // CKTM dương -> đổi dấu âm + bù làm tròn tiền hàng (≤ 50.000đ để khớp Tổng tiền chưa thuế)
-    if (inv.hdTienHang !== null) {
-      const curSumTH = items.reduce((s, it) => s + it.tt, 0)
-      if (Math.abs(curSumTH - inv.hdTienHang) > 1) {
-        for (const it of items) {
-          if (isCK(it) && it.tt > 0) {
-            adj(inv, "Đổi dấu CKTM", -2 * it.tt, `${it.tenHang}: ${it.tt} → ${-it.tt}`)
-            it.tt = -it.tt
-            if (it.tax > 0) it.tax = -it.tax
-            it.notes.push("CKTM (đã đổi dấu âm)")
-            if ((m.tienHang ?? -1) >= 0) it.r[m.tienHang] = it.tt
-            if ((m.tienThue ?? -1) >= 0) it.r[m.tienThue] = it.tax
-          }
-        }
+    // CKTM dương -> luôn đổi dấu âm (kể cả hóa đơn CKTM độc lập), giữ nguyên dòng ghi chú
+    for (const it of items) {
+      if (isCK(it) && (it.tt > 0 || it.tax > 0)) {
+        const oldTT = it.tt
+        const oldTax = it.tax
+        if (it.tt > 0) it.tt = -it.tt
+        if (it.tax > 0) it.tax = -it.tax
+        adj(inv, "Đổi dấu CKTM", it.tt - oldTT, `${it.tenHang}: tiền hàng ${oldTT} → ${it.tt}${oldTax !== it.tax ? `, thuế ${oldTax} → ${it.tax}` : ""}`)
+        it.notes.push("CKTM (đã đổi dấu âm)")
+        if ((m.tienHang ?? -1) >= 0) it.r[m.tienHang] = it.tt
+        if ((m.tienThue ?? -1) >= 0) it.r[m.tienThue] = it.tax
       }
+    }
+
+    // Bù làm tròn tiền hàng (≤ 50.000đ để khớp Tổng tiền chưa thuế, bỏ qua dòng ghi chú)
+    if (inv.hdTienHang !== null) {
       const afterCkTH = items.reduce((s, it) => s + it.tt, 0)
       const remTH = roundHalfUp(inv.hdTienHang - afterCkTH)
-      if (remTH !== 0 && Math.abs(remTH) <= 50000 && items.length > 0) {
-        let maxIdx = 0
-        for (let k = 1; k < items.length; k++) if (Math.abs(items[k].tt) > Math.abs(items[maxIdx].tt)) maxIdx = k
+      const adjustIdxTH = items.reduce(
+        (best, it, k) => (!isNoteRow(it) && (best < 0 || Math.abs(it.tt) > Math.abs(items[best].tt)) ? k : best),
+        -1,
+      )
+      if (remTH !== 0 && Math.abs(remTH) <= 50000 && adjustIdxTH >= 0) {
+        const maxIdx = adjustIdxTH
         const oldTT = items[maxIdx].tt
         items[maxIdx].tt += remTH
         items[maxIdx].notes.push(`Bù làm tròn tiền hàng (${remTH > 0 ? "+" : ""}${remTH}đ)`)
@@ -356,7 +367,7 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
       }
     }
 
-    // Thuế CKTM thiếu + bù làm tròn ±5đ
+    // Thuế CKTM thiếu + bù làm tròn ±5đ (bỏ qua dòng ghi chú)
     if (inv.hdTienThue !== null) {
       let curSumTax = items.reduce((s, it) => s + it.tax, 0)
       const taxDiff = curSumTax - inv.hdTienThue
@@ -378,9 +389,12 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
       }
       curSumTax = items.reduce((s, it) => s + it.tax, 0)
       const remTax = roundHalfUp(inv.hdTienThue - curSumTax)
-      if (remTax !== 0 && Math.abs(remTax) <= 5 && items.length > 0) {
-        let maxIdx = 0
-        for (let k = 1; k < items.length; k++) if (Math.abs(items[k].tax) > Math.abs(items[maxIdx].tax)) maxIdx = k
+      const adjustIdxTax = items.reduce(
+        (best, it, k) => (!isNoteRow(it) && (best < 0 || Math.abs(it.tax) > Math.abs(items[best].tax)) ? k : best),
+        -1,
+      )
+      if (remTax !== 0 && Math.abs(remTax) <= 5 && adjustIdxTax >= 0) {
+        const maxIdx = adjustIdxTax
         items[maxIdx].tax += remTax
         items[maxIdx].notes.push(`Bù làm tròn thuế (${remTax > 0 ? "+" : ""}${remTax}đ)`)
         adj(inv, "Bù làm tròn thuế", remTax, `${items[maxIdx].tenHang || "Dòng " + (maxIdx + 1)}: ${remTax > 0 ? "+" : ""}${remTax}đ`)
@@ -388,8 +402,19 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
       }
     }
 
-    // Kiểm tra thuế suất × tiền hàng ≈ tiền thuế (chỉ cảnh báo, không tự sửa)
+    // Kiểm tra dòng ghi chú có phát sinh tiền/thuế bất thường + thuế suất × tiền hàng ≈ tiền thuế (chỉ cảnh báo, không tự sửa)
     for (const it of items) {
+      if (isNoteRow(it)) {
+        if (it.tt !== 0 || it.tax !== 0) {
+          findings.push({
+            id: `note-amt:${direction}:${inv.invKey}:${it.rawIdx}`, kind: "tax-rate", severity: "warn", needsDecision: false,
+            direction, invKey: inv.invKey, kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: isValidDate(inv.ngay) ? inv.ngay : null,
+            title: "Dòng ghi chú có phát sinh tiền/thuế bất thường (đã giữ nguyên)",
+            detail: `${it.tenHang || "(dòng ghi chú)"}: thành tiền ${it.tt.toLocaleString()}, tiền thuế ${it.tax.toLocaleString()} — vui lòng kiểm tra PDF hóa đơn gốc`,
+          })
+        }
+        continue
+      }
       if (!it.hasRateCell || isCK(it) || it.tt === 0) continue
       const expected = roundHalfUp(it.tt * it.tsRate)
       if (Math.abs(it.tax - expected) > 1) {

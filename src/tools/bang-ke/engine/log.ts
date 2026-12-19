@@ -1,13 +1,29 @@
-import type { Adjustment, LogRow, PeriodOverride } from "./types"
+import type { Adjustment, Finding, LogRow, PeriodOverride } from "./types"
 
 export function buildLog(args: {
   adjustments: Adjustment[]
   overrides: Record<string, PeriodOverride>
   catOverrides: Record<string, string>
+  findings?: Finding[]
   /** map invKey -> nhãn "Ký hiệu / Số HĐ" để dễ đọc */
   invLabels?: Record<string, string>
 }): LogRow[] {
   const log: LogRow[] = []
+  for (const f of args.findings ?? []) {
+    if (f.severity !== "error" && f.severity !== "warn") continue
+    const ref =
+      f.kyHieu || f.soHD
+        ? `${f.kyHieu ?? ""} / ${f.soHD ?? ""}`
+        : f.invKey
+          ? (args.invLabels?.[f.invKey] ?? f.invKey)
+          : ""
+    log.push({
+      group: f.severity === "error" ? "Cảnh báo lỗi" : "Cảnh báo dữ liệu",
+      ref,
+      content: `${f.title} — ${f.detail}`,
+      value: f.severity === "error" ? "Cần kiểm tra" : "Lưu ý",
+    })
+  }
   for (const a of args.adjustments) {
     log.push({ group: `Tự cân chỉnh: ${a.type}`, ref: `${a.kyHieu} / ${a.soHD}`, content: a.note, value: a.amount.toLocaleString("en-US") })
   }

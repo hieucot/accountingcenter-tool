@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest"
 import * as XLSX from "xlsx"
 
-import { buildLedgerFile, expandSheetMerges } from "./detect"
+import { buildLedgerFile, expandSheetMerges, suggestCustomer } from "./detect"
 import { VAT_PURCH_SCHEMA, VAT_SALES_SCHEMA, SALES_HKD_SCHEMA } from "./schemas"
 import { processVatLedger } from "./vat-ledger"
 import { DEFAULT_HKD_CONFIG, EMPTY_MASP, processHkdSales } from "./hkd-sales"
+import { newBangKe } from "../state"
 import type { Cell } from "./types"
 
 const VAT_HDR = [
@@ -111,6 +112,36 @@ describe("vat ledger", () => {
     expect(r.adjustments.some((a) => a.type === "Đổi dấu CKTM")).toBe(true)
   })
 
+  it("HĐ CKTM độc lập (mẫu 104494): luôn đổi dấu âm dòng CKTM, giữ nguyên dòng ghi chú", () => {
+    const hdr = [...VAT_HDR, "TÍNH CHẤT"]
+    // Trường hợp 1: dòng CKTM dương khớp header dương
+    const fPos = buildLedgerFile("104494-pos.xlsx", [
+      hdr,
+      ["C26TAA", 104494, d(8, 12), "FICO-YTL", "3901291046", "Chiết khấu thương mại", "8%", 11250000, 900000, 11250000, 900000, 12150000, "Hóa đơn mới", null, "Chiết khấu thương mại"],
+      ["C26TAA", 104494, d(8, 12), "FICO-YTL", "3901291046", "Theo BBQT số 2611062 ngày 08/12/2026 - Xi măng Fico PCB40 bao", "8%", 0, 0, 11250000, 900000, 12150000, "Hóa đơn mới", null, "Ghi chú, diễn giải"],
+    ], VAT_PURCH_SCHEMA)
+    const rPos = processVatLedger(fPos, { isCompany: true, direction: "purchase", period })
+    expect(rPos.detailRows[0].tt).toBe(-11250000)
+    expect(rPos.detailRows[0].tax).toBe(-900000)
+    expect(rPos.detailRows[1].tt).toBe(0)
+    expect(rPos.detailRows[1].tax).toBe(0)
+    expect(rPos.adjustments.some((a) => a.type === "Đổi dấu CKTM")).toBe(true)
+
+    // Trường hợp 2: file nguồn đã âm CKTM, dòng ghi chú có thuế 1.800.000 -> giữ nguyên không đụng
+    const fRaw = buildLedgerFile("104494-raw.xlsx", [
+      hdr,
+      ["C26TAA", 104494, d(8, 12), "FICO-YTL", "3901291046", "Chiết khấu thương mại", "8%", -11250000, -900000, 11250000, 900000, 12150000, "Hóa đơn mới", null, "Chiết khấu thương mại"],
+      ["C26TAA", 104494, d(8, 12), "FICO-YTL", "3901291046", "Theo BBQT số 2611062 ngày 08/12/2026 - Xi măng Fico PCB40 bao", "8%", 0, 1800000, 11250000, 900000, 12150000, "Hóa đơn mới", null, "Ghi chú, diễn giải"],
+    ], VAT_PURCH_SCHEMA)
+    const rRaw = processVatLedger(fRaw, { isCompany: true, direction: "purchase", period })
+    expect(rRaw.detailRows[0].tt).toBe(-11250000)
+    expect(rRaw.detailRows[0].tax).toBe(-900000)
+    expect(rRaw.detailRows[1].tt).toBe(0)
+    expect(rRaw.detailRows[1].tax).toBe(1800000)
+    expect(rRaw.adjustments).toHaveLength(0)
+    expect(rRaw.findings.some((x) => x.severity === "warn" && x.title.includes("Dòng ghi chú"))).toBe(true)
+  })
+
   it("HĐ bị thay thế cùng kỳ -> 0đ; HĐ thay thế khác kỳ -> sheet kỳ gốc", () => {
     const f = vat([
       ["C26T", 10, d(5, 10), "A", "0100", "Hàng", "8%", 1000, 80, 1000, 80, 1080, "Hóa đơn bị thay thế", null],
@@ -213,5 +244,70 @@ describe("hkd sales", () => {
     expect(res.findings.some((x) => x.kind === "category" && x.needsDecision === false)).toBe(true) // BK -> SX tự phân loại
     const o = processHkdSales(f, { masp: EMPTY_MASP, config: DEFAULT_HKD_CONFIG, catOverrides: { "BÁNH": "DV" } })
     expect(o.detailRows.find((r) => r.tenHang === "Bánh")!.maNganh).toBe("DV")
+  })
+})
+
+describe("bang-ke defaults & suggestCustomer", () => {
+  it("mặc định tạo case mới ở chế độ Công ty", () => {
+    expect(newBangKe().mode).toBe("company")
+  })
+
+  it("mua vào tự bắt tên công ty từ cột Tên người mua hàng", () => {
+    const f = buildLedgerFile(
+      "NQUY_CTS_muaVao.xlsx",
+      [
+        ["Ký hiệu hóa đơn", "Số hóa đơn", "Ngày lập hóa đơn", "Tên người bán", "MST người bán", "Tên người mua hàng", "Tên hàng hóa, dịch vụ", "Thành tiền chưa thuế"],
+        ["C26T", 1, d(5, 10), "NCC A", "0100", "CÔNG TY TNHH NGUYÊN QUÝ", "Hàng 1", 1000],
+        ["C26T", 2, d(6, 10), "NCC B", "0200", "CÔNG TY TNHH NGUYÊN QUÝ", "Hàng 2", 2000],
+        ["C26T", 3, d(7, 10), "NCC C", "0300", "CÔNG TY KHÁC", "Hàng 3", 500],
+      ],
+      VAT_PURCH_SCHEMA
+    )
+    const s = suggestCustomer(f, "purchase")
+    expect(s?.customer).toBe("CÔNG TY TNHH NGUYÊN QUÝ")
+    expect(s?.hint).toContain("Tên người mua hàng")
+  })
+
+  it("bán ra tự bắt tên công ty từ cột Tên người bán khi có cột này", () => {
+    const f = buildLedgerFile(
+      "banra.xlsx",
+      [
+        ["Ký hiệu hóa đơn", "Số hóa đơn", "Ngày lập hóa đơn", "Tên người bán", "Tên khách hàng", "Tên hàng hóa, dịch vụ", "Thành tiền chưa thuế"],
+        ["C26T", 1, d(5, 10), "CÔNG TY CP ABC", "Khách hàng 1", "DV 1", 1000],
+        ["C26T", 2, d(6, 10), "CÔNG TY CP ABC", "Khách hàng 2", "DV 2", 2000],
+      ],
+      VAT_SALES_SCHEMA
+    )
+    const s = suggestCustomer(f, "sales")
+    expect(s?.customer).toBe("CÔNG TY CP ABC")
+    expect(s?.hint).toContain("Tên người bán")
+  })
+
+  it("bán ra không có cột Tên người bán thì quét vùng tiêu đề đầu file", () => {
+    const f = buildLedgerFile(
+      "banra_no_seller_col.xlsx",
+      [
+        ["BẢNG KÊ HÓA ĐƠN BÁN RA"],
+        ["Đơn vị: Công ty TNHH Thương Mại XYZ - MST: 0312345678"],
+        ["Ký hiệu hóa đơn", "Số hóa đơn", "Ngày lập hóa đơn", "Tên khách hàng", "Tên hàng hóa, dịch vụ", "Thành tiền chưa thuế"],
+        ["C26T", 1, d(5, 10), "Khách hàng 1", "DV 1", 1000],
+      ],
+      VAT_SALES_SCHEMA
+    )
+    const s = suggestCustomer(f, "sales")
+    expect(s?.customer).toBe("Công ty TNHH Thương Mại XYZ")
+    expect(s?.hint).toContain("tiêu đề đầu file")
+  })
+
+  it("bán ra không có cột Tên người bán và không có tiêu đề thì trả null (không lấy nhầm tên khách hàng)", () => {
+    const f = buildLedgerFile(
+      "NQUY_CTS_banRa.xlsx",
+      [
+        ["Ký hiệu hóa đơn", "Số hóa đơn", "Ngày lập hóa đơn", "Tên khách hàng", "Tên hàng hóa, dịch vụ", "Thành tiền chưa thuế"],
+        ["C26T", 1, d(5, 10), "Khách hàng 1", "DV 1", 1000],
+      ],
+      VAT_SALES_SCHEMA
+    )
+    expect(suggestCustomer(f, "sales")).toBeNull()
   })
 })
