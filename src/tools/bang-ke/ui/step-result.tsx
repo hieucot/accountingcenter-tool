@@ -40,8 +40,9 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
 
   const [busy, setBusy] = useState<string | null>(null)
   const [pendingDownload, setPendingDownload] = useState<Direction | "both" | null>(null)
-  const [previewTab, setPreviewTab] = useState<"recon" | "detail" | "orig" | "adj">("recon")
+  const [previewTab, setPreviewTab] = useState<"review" | "recon" | "detail" | "orig" | "adj">("review")
   const [reconFilter, setReconFilter] = useState<"all" | "mismatch" | "ok">("all")
+  const [detailFilter, setDetailFilter] = useState<"all" | "noted">("all")
   const [query, setQuery] = useState("")
   const [limit, setLimit] = useState(PREVIEW_PAGE)
 
@@ -146,9 +147,12 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
 
   const filteredDetailVat = useMemo(() => {
     if (!activeVat) return []
-    return activeVat.detailRows.filter((r) => matches(r.kyHieu, r.soHD, r.tenKH, r.mst, r.tenHang, r.ghiChu))
+    return activeVat.detailRows.filter((r) => {
+      if (detailFilter === "noted" && !r.ghiChu.trim()) return false
+      return matches(r.kyHieu, r.soHD, r.tenKH, r.mst, r.tenHang, r.ghiChu)
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeVat, qNorm])
+  }, [activeVat, detailFilter, qNorm])
 
   const filteredOrigVat = useMemo(() => {
     if (!activeVat) return []
@@ -158,15 +162,105 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
 
   const filteredDetailHkd = useMemo(() => {
     if (!activeHkd) return []
-    return activeHkd.detailRows.filter((r) => matches(r.kyHieu, r.soHD, r.khachHang, r.mst, r.tenHang, r.maNganh))
+    return activeHkd.detailRows.filter((r) => {
+      if (detailFilter === "noted" && !r.ghiChu.trim()) return false
+      return matches(r.kyHieu, r.soHD, r.khachHang, r.mst, r.tenHang, r.maNganh, r.ghiChu)
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeHkd, qNorm])
+  }, [activeHkd, detailFilter, qNorm])
 
   const filteredAdj = useMemo(
     () => activeAdjustments.filter((a) => matches(a.kyHieu, a.soHD, a.type, a.note)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [activeAdjustments, qNorm]
   )
+
+  const activeFindings = useMemo(() => {
+    const list = findingsOf(activeDir)
+    const order = { error: 0, warn: 1, info: 2 }
+    return [...list]
+      .filter((f) => matches(f.kyHieu, f.soHD, f.title, f.detail, f.targetPeriodLabel))
+      .sort((a, b) => order[a.severity] - order[b.severity])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [computed, activeDir, qNorm])
+
+  const vatReview = useMemo(() => {
+    if (!activeVat) return null
+    const curSumByKey = new Map<string, { tt: number; tax: number; hasRow: boolean; note: string }>()
+    for (const d of activeVat.detailRows) {
+      const k = `${d.kyHieu}||${d.soHD}`
+      const cur = curSumByKey.get(k) ?? { tt: 0, tax: 0, hasRow: false, note: "" }
+      cur.tt += d.tt
+      cur.tax += d.tax
+      cur.hasRow = true
+      if (!cur.note && d.ghiChu) cur.note = d.ghiChu
+      curSumByKey.set(k, cur)
+    }
+    const origSumByKey = new Map<string, { tt: number; tax: number; period: string }>()
+    for (const d of activeVat.origPeriodRows) {
+      const k = `${d.kyHieu}||${d.soHD}`
+      const cur = origSumByKey.get(k) ?? { tt: 0, tax: 0, period: d.origPeriod }
+      cur.tt += d.tt
+      cur.tax += d.tax
+      origSumByKey.set(k, cur)
+    }
+
+    const stats = { normal: 0, replaceDiff: 0, replaceSame: 0, replaced: 0, cancelled: 0, adjusted: 0 }
+    const specialRows: {
+      recon: VatReconRow
+      curHasRow: boolean
+      curTT: number
+      curTax: number
+      origTT: number
+      origTax: number
+      origPeriod: string
+      handling: string
+      note: string
+    }[] = []
+
+    for (const r of activeVat.reconRows) {
+      const st = r.trangThai.toLowerCase()
+      if (r.trangThai === "Hóa đơn gốc") {
+        stats.normal++
+        continue
+      }
+      if (st.includes("thay thế khác kỳ")) stats.replaceDiff++
+      else if (st.includes("bị thay thế")) stats.replaced++
+      else if (st.includes("thay thế")) stats.replaceSame++
+      else if (st.includes("hủy")) stats.cancelled++
+      else if (st.includes("điều chỉnh")) stats.adjusted++
+
+      if (!matches(r.kyHieu, r.soHD, r.tenDoiTac, r.trangThai)) continue
+      const k = `${r.kyHieu}||${r.soHD}`
+      const cur = curSumByKey.get(k)
+      const orig = origSumByKey.get(k)
+      let handling = "Giữ số kỳ này"
+      if (orig && cur?.hasRow && cur.tt === 0 && cur.tax === 0) {
+        handling = `Kỳ này ghi 0đ · Chuyển ${orig.period || "kỳ gốc"}`
+      } else if (orig) {
+        handling = `Chuyển ${orig.period || "kỳ gốc"}`
+      } else if (cur && cur.tt === 0 && cur.tax === 0) {
+        handling = "Ghi nhận 0đ kỳ này"
+      }
+      specialRows.push({
+        recon: r,
+        curHasRow: Boolean(cur?.hasRow),
+        curTT: cur?.tt ?? 0,
+        curTax: cur?.tax ?? 0,
+        origTT: orig?.tt ?? 0,
+        origTax: orig?.tax ?? 0,
+        origPeriod: orig?.period ?? "",
+        handling,
+        note: cur?.note || r.trangThai,
+      })
+    }
+    return { stats, specialRows }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeVat, qNorm])
+
+  const reviewBadgeCount =
+    (vatReview?.specialRows.length ?? 0) +
+    activeFindings.filter((f) => f.severity === "error" || f.severity === "warn").length
 
   const hkdSummary = useMemo(() => {
     if (!activeHkd) return null
@@ -409,7 +503,7 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
                           <strong>{f.kyHieu || f.soHD ? `${f.kyHieu ?? ""}/${f.soHD ?? ""}` : "Hệ thống"}:</strong> {f.title} ({f.detail})
                         </li>
                       ))}
-                      {warns.length > 5 && <li>... và {warns.length - 5} cảnh báo khác (xem đầy đủ trong file Excel).</li>}
+                      {warns.length > 5 && <li>... và {warns.length - 5} cảnh báo khác (xem đầy đủ ở tab Rà soát bên dưới hoặc trong file Excel).</li>}
                     </ul>
                   </AlertDescription>
                 </Alert>
@@ -454,6 +548,10 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
             >
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
                 <TabsList>
+                  <TabsTrigger value="review">
+                    Rà soát (Review)
+                    <Badge variant={reviewBadgeCount > 0 ? "default" : "secondary"}>{reviewBadgeCount}</Badge>
+                  </TabsTrigger>
                   <TabsTrigger value="recon">
                     Đối chiếu HĐ
                     <Badge variant="secondary">
@@ -501,7 +599,163 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
                     ))}
                   </div>
                 )}
+
+                {effectivePreviewTab === "detail" && (
+                  <div className="flex items-center gap-1">
+                    {(
+                      [
+                        ["all", "Tất cả dòng"],
+                        ["noted", "Có ghi chú / Trạng thái ĐB"],
+                      ] as const
+                    ).map(([k, lbl]) => (
+                      <Button
+                        key={k}
+                        size="xs"
+                        variant={detailFilter === k ? "default" : "outline"}
+                        onClick={() => {
+                          setDetailFilter(k)
+                          setLimit(PREVIEW_PAGE)
+                        }}
+                      >
+                        {lbl}
+                      </Button>
+                    ))}
+                  </div>
+                )}
               </div>
+
+              {/* Tab 0: Rà soát (Review) bước 3 */}
+              <TabsContent value="review">
+                <div className="flex flex-col gap-4">
+                  {vatReview && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs">
+                      <span className="font-medium text-foreground">Trạng thái hóa đơn:</span>
+                      <Badge variant="secondary">HĐ gốc: {vatReview.stats.normal}</Badge>
+                      {vatReview.stats.replaceSame > 0 && (
+                        <Badge variant="outline">Thay thế cùng kỳ: {vatReview.stats.replaceSame}</Badge>
+                      )}
+                      {vatReview.stats.replaceDiff > 0 && (
+                        <Badge variant="default">Thay thế khác kỳ: {vatReview.stats.replaceDiff}</Badge>
+                      )}
+                      {vatReview.stats.replaced > 0 && (
+                        <Badge variant="outline">Bị thay thế: {vatReview.stats.replaced}</Badge>
+                      )}
+                      {vatReview.stats.cancelled > 0 && (
+                        <Badge variant="outline">Hủy / Xóa bỏ: {vatReview.stats.cancelled}</Badge>
+                      )}
+                      {vatReview.stats.adjusted > 0 && (
+                        <Badge variant="outline">Điều chỉnh: {vatReview.stats.adjusted}</Badge>
+                      )}
+                    </div>
+                  )}
+
+                  {vatReview && (
+                    <div className="flex flex-col gap-2">
+                      <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        Hóa đơn có trạng thái đặc biệt ({vatReview.specialRows.length})
+                      </div>
+                      {vatReview.specialRows.length === 0 ? (
+                        <EmptyPreview text="Tất cả hóa đơn đều là hóa đơn gốc bình thường." />
+                      ) : (
+                        <div className="overflow-hidden rounded-lg border">
+                          <Table sticky>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Hóa đơn</TableHead>
+                                <TableHead>Ngày</TableHead>
+                                <TableHead>Đối tác</TableHead>
+                                <TableHead>Trạng thái / Ghi chú</TableHead>
+                                <TableHead className="text-right">Kỳ này (TT / Thuế)</TableHead>
+                                <TableHead className="text-right">Kỳ gốc (TT / Thuế)</TableHead>
+                                <TableHead>Cách xử lý</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {vatReview.specialRows.slice(0, limit).map((item, i) => (
+                                <TableRow key={`${item.recon.kyHieu}-${item.recon.soHD}-${i}`}>
+                                  <TableCell>
+                                    <InvoiceCell kyHieu={item.recon.kyHieu} soHD={item.recon.soHD} />
+                                  </TableCell>
+                                  <TableCell className="tabular-nums">{fmtDateVN(item.recon.ngay) || "—"}</TableCell>
+                                  <TableCell className="max-w-44 truncate" title={item.recon.tenDoiTac}>
+                                    {item.recon.tenDoiTac || "—"}
+                                  </TableCell>
+                                  <TableCell className="max-w-72 whitespace-normal text-xs">
+                                    <div className="font-medium text-foreground">{item.recon.trangThai}</div>
+                                    {item.note !== item.recon.trangThai && (
+                                      <div className="text-muted-foreground">{item.note}</div>
+                                    )}
+                                  </TableCell>
+                                  <TableCell className="text-right tabular-nums text-xs">
+                                    {item.curHasRow ? `${money(item.curTT)} / ${money(item.curTax)}` : "—"}
+                                  </TableCell>
+                                  <TableCell className="text-right tabular-nums text-xs">
+                                    {item.origPeriod ? `${money(item.origTT)} / ${money(item.origTax)}` : "—"}
+                                  </TableCell>
+                                  <TableCell>
+                                    <Badge variant={item.origPeriod ? "default" : "secondary"} className="whitespace-nowrap">
+                                      {item.handling}
+                                    </Badge>
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className="flex flex-col gap-2">
+                    <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      Cảnh báo & ghi nhận rà soát ({activeFindings.length})
+                    </div>
+                    {activeFindings.length === 0 ? (
+                      <EmptyPreview text="Không có cảnh báo hay ghi nhận bất thường nào." />
+                    ) : (
+                      <div className="overflow-hidden rounded-lg border">
+                        <Table sticky>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead className="w-24">Mức độ</TableHead>
+                              <TableHead className="w-36">Hóa đơn</TableHead>
+                              <TableHead className="w-24">Ngày</TableHead>
+                              <TableHead>Nội dung rà soát</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {activeFindings.slice(0, limit).map((f) => (
+                              <TableRow key={f.id}>
+                                <TableCell>
+                                  <Badge
+                                    variant={
+                                      f.severity === "error"
+                                        ? "destructive"
+                                        : f.severity === "warn"
+                                          ? "default"
+                                          : "secondary"
+                                    }
+                                  >
+                                    {f.severity === "error" ? "Lỗi" : f.severity === "warn" ? "Cảnh báo" : "Thông tin"}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className="font-medium tabular-nums">
+                                  {f.kyHieu || f.soHD ? `${f.kyHieu ?? ""} / ${f.soHD ?? ""}` : "Hệ thống"}
+                                </TableCell>
+                                <TableCell className="tabular-nums">{fmtDateVN(f.ngay) || "—"}</TableCell>
+                                <TableCell className="whitespace-normal text-xs">
+                                  <div className="font-medium text-foreground">{f.title}</div>
+                                  <div className="text-muted-foreground">{f.detail}</div>
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </TabsContent>
 
               {/* Tab 1: Đối chiếu hóa đơn */}
               <TabsContent value="recon">
@@ -873,7 +1127,7 @@ function VatDetailTable({
                   {typeof d.tsLabel === "number" ? `${Math.round(d.tsLabel * 100)}%` : d.tsLabel || "—"}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{money(d.tax)}</TableCell>
-                <TableCell className="max-w-48 truncate text-muted-foreground" title={d.ghiChu}>
+                <TableCell className="max-w-72 whitespace-normal text-xs text-muted-foreground" title={d.ghiChu}>
                   {d.ghiChu || "—"}
                 </TableCell>
               </TableRow>

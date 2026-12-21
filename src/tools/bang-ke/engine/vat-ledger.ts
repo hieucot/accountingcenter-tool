@@ -341,10 +341,22 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
       }
     }
 
-    // Bù làm tròn tiền hàng (≤ 50.000đ để khớp Tổng tiền chưa thuế, bỏ qua dòng ghi chú)
+    // Xác định Tổng tiền hàng mục tiêu (kể cả phí khác <DSLPhi> như OtherCharges khi đã bung thành dòng hàng)
+    let effectiveHdTH = inv.hdTienHang
     if (inv.hdTienHang !== null) {
       const afterCkTH = items.reduce((s, it) => s + it.tt, 0)
-      const remTH = roundHalfUp(inv.hdTienHang - afterCkTH)
+      if (inv.hdThanhToan !== null) {
+        const hdTaxRef = inv.hdTienThue ?? items.reduce((s, it) => s + it.tax, 0)
+        const otherFeeDiff = roundHalfUp(inv.hdThanhToan - (inv.hdTienHang + hdTaxRef))
+        if (otherFeeDiff !== 0) {
+          const withFees = inv.hdTienHang + otherFeeDiff
+          if (Math.abs(withFees - afterCkTH) < Math.abs(inv.hdTienHang - afterCkTH)) {
+            effectiveHdTH = withFees
+          }
+        }
+      }
+      const targetTH = effectiveHdTH ?? inv.hdTienHang
+      const remTH = roundHalfUp(targetTH - afterCkTH)
       const adjustIdxTH = items.reduce(
         (best, it, k) => (!isNoteRow(it) && (best < 0 || Math.abs(it.tt) > Math.abs(items[best].tt)) ? k : best),
         -1,
@@ -361,7 +373,7 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
             id: `ra:${direction}:${inv.invKey}`, kind: "round-adjust", severity: "warn", needsDecision: false,
             direction, invKey: inv.invKey, kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: isValidDate(inv.ngay) ? inv.ngay : null,
             title: `Tự bù tiền hàng (${remTH > 0 ? "+" : ""}${remTH.toLocaleString()}đ) để khớp tổng chưa thuế`,
-            detail: `${items[maxIdx].tenHang || "Dòng " + (maxIdx + 1)}: ${oldTT.toLocaleString()} → ${items[maxIdx].tt.toLocaleString()} (tổng chưa thuế ${inv.hdTienHang.toLocaleString()}đ)`,
+            detail: `${items[maxIdx].tenHang || "Dòng " + (maxIdx + 1)}: ${oldTT.toLocaleString()} → ${items[maxIdx].tt.toLocaleString()} (tổng chưa thuế ${targetTH.toLocaleString()}đ)`,
           })
         }
       }
@@ -440,10 +452,29 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
       if (toOrigSheet) origPeriodRows.push(row)
       else detailRows.push(row)
     }
+    if (toOrigSheet && direction === "sales") {
+      // Bán ra: hóa đơn thay thế khác kỳ vẫn ghi nhận số hóa đơn trên bảng kê kỳ hiện tại nhưng không kê số tiền (0đ) và ghi chú trạng thái
+      detailRows.push({
+        kyHieu: inv.kyHieu,
+        soHD: inv.soHD ?? "",
+        ngay: inv.ngay,
+        tenKH: inv.tenDoiTac,
+        mst: inv.mstDoiTac,
+        tenHang: "",
+        dvt: "",
+        sl: 0,
+        donGia: 0,
+        tt: 0,
+        tsLabel: "",
+        tax: 0,
+        ghiChu: `Hóa đơn thay thế khác kỳ (kê khai kỳ gốc: ${relInfo.targetPeriodLabel || "Kỳ trước"}) — không kê số tiền kỳ này`,
+        origPeriod: relInfo.targetPeriodLabel || "Kỳ trước",
+      })
+    }
     if (toOrigSheet) { sums.origTH += invOutTH; sums.origTax += invOutTax }
     else { sums.outTH += invOutTH; sums.outTax += invOutTax }
 
-    const hTH = inv.hdTienHang ?? invOutTH
+    const hTH = effectiveHdTH ?? invOutTH
     const hTax = inv.hdTienThue ?? invOutTax
     const hPay = inv.hdThanhToan ?? hTH + hTax
     sums.hdTH += hTH; sums.hdTax += hTax; sums.hdPay += hPay

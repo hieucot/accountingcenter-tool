@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Download,
   FileArchive,
+  FileSpreadsheet,
   FileText,
   FolderOpen,
   FolderUp,
@@ -54,7 +55,7 @@ import {
   scanDirectory,
 } from "./engine/parser"
 import { generateTextPdfBlob } from "./engine/pdf-export"
-import type { CompanionPdf, GntMeta, SerializedTaxRecord, TaxCaseData, TaxFilter, TaxRecord } from "./engine/types"
+import type { CompanionPdf, GntMeta, GntStatusFilter, SerializedTaxRecord, TaxCaseData, TaxFilter, TaxRecord } from "./engine/types"
 import { downloadBlob, formatMoney, getStem } from "./engine/utils"
 import { PreviewDialog } from "./ui/preview-dialog"
 import { TaxTable } from "./ui/tax-table"
@@ -91,6 +92,7 @@ export default function TaxXmlTool() {
   const [records, setRecords] = useState<TaxRecord[]>([])
   const [folderLabel, setFolderLabel] = useState("Chưa chọn thư mục")
   const [filter, setFilter] = useState<TaxFilter>("ALL")
+  const [gntStatusFilter, setGntStatusFilter] = useState<GntStatusFilter>("ALL")
   const [search, setSearch] = useState("")
   const [recursive, setRecursive] = useState(true)
   const [itaxStatus, setItaxStatus] = useState<ItaxStatus>(() => getItaxStatus())
@@ -311,6 +313,51 @@ export default function TaxXmlTool() {
     }
   }
 
+  async function handleDownloadTongHopExcel() {
+    const checkedGtgt = records.filter((r) => r.checked && r.category === "TK" && r.meta?.formCode === "01-GTGT" && r.meta?.gtgt)
+    const targets = checkedGtgt.length
+      ? checkedGtgt
+      : records.filter((r) => r.category === "TK" && r.meta?.formCode === "01-GTGT" && r.meta?.gtgt)
+    if (!targets.length) {
+      toast.error("Không có tờ khai 01/GTGT nào để xuất Excel tổng hợp.")
+      return
+    }
+    setBusyBatch("Đang xuất Excel tổng hợp tờ khai...")
+    try {
+      const res = await buildTongHopExcelForRecords(targets)
+      downloadBlob(new Blob([res.buffer], { type: res.mime }), res.outName)
+      toast.success(`Đã xuất ${res.outName} (${res.count} tờ khai 01/GTGT).`)
+    } catch (err) {
+      toast.error((err as Error).message)
+    } finally {
+      setBusyBatch(null)
+    }
+  }
+
+  async function handleDownloadGntExcel() {
+    const checkedGnt = records.filter((r) => r.checked && r.category === "GNT")
+    const targets = checkedGnt.length ? checkedGnt : records.filter((r) => r.category === "GNT")
+    if (!targets.length) {
+      toast.error("Không có Giấy nộp thuế (GNT) nào để xuất Excel.")
+      return
+    }
+    setBusyBatch("Đang xuất Excel tổng hợp GNT...")
+    try {
+      const res = await buildGntSummaryWorkbookBuffer(targets)
+      const dateTag = new Date().toISOString().slice(0, 10)
+      const outName = `Tong_hop_GNT_${dateTag}.xlsx`
+      downloadBlob(
+        new Blob([res.buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
+        outName
+      )
+      toast.success(`Đã xuất ${outName} (${res.gntCount} GNT — tổng thành công ${formatMoney(res.totalAmount)} đ).`)
+    } catch (err) {
+      toast.error((err as Error).message)
+    } finally {
+      setBusyBatch(null)
+    }
+  }
+
   function handleExportCsv() {
     const lines = [["Loai", "ThuMucDich", "DuongDanCu", "TenCu", "TenMoi", "PdfDiKem", "ThongTin", "TrangThai"].join(",")]
     for (const r of records) {
@@ -347,25 +394,45 @@ export default function TaxXmlTool() {
 
   const stats = useMemo(() => {
     const gnt = records.filter((r) => r.category === "GNT")
-    const gntSum = gnt.reduce((s, r) => s + ((r.meta as Partial<GntMeta>).tongTien || 0), 0)
+    const gntStatusOf = (r: TaxRecord) => (r.meta as Partial<GntMeta>)?.gntStatus || "THANH_CONG"
+    const gntSuccess = gnt.filter((r) => gntStatusOf(r) === "THANH_CONG")
+    const gntFailed = gnt.filter((r) => gntStatusOf(r) === "KHONG_THANH_CONG").length
+    const gntUnconfirmed = gnt.filter((r) => gntStatusOf(r) === "CHUA_XAC_NHAN").length
+    const gntSum = gntSuccess.reduce((s, r) => s + ((r.meta as Partial<GntMeta>).tongTien || 0), 0)
     const tkOnly = records.filter((r) => r.category === "TK").length
     const tb = records.filter((r) => r.category === "TB").length
     const pending = records.filter((r) => hasPendingRename(r)).length
     const err = records.filter((r) => r.category === "ERR").length
     const gtgtCount = records.filter((r) => r.category === "TK" && r.meta?.formCode === "01-GTGT" && r.meta?.gtgt).length
-    return { gntCount: gnt.length, gntSum, tkOnly, tb, tk: tkOnly + tb, pending, err, gtgtCount }
+    return {
+      gntCount: gnt.length,
+      gntSuccess: gntSuccess.length,
+      gntFailed,
+      gntUnconfirmed,
+      gntSum,
+      tkOnly,
+      tb,
+      tk: tkOnly + tb,
+      pending,
+      err,
+      gtgtCount,
+    }
   }, [records])
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase()
     return records.filter((r) => {
-      if (filter === "GNT" && r.category !== "GNT") return false
+      if (filter === "GNT") {
+        if (r.category !== "GNT") return false
+        const st = (r.meta as Partial<GntMeta>)?.gntStatus || "THANH_CONG"
+        if (gntStatusFilter !== "ALL" && st !== gntStatusFilter) return false
+      }
       if (filter === "TK" && r.category !== "TK") return false
       if (filter === "TB" && r.category !== "TB") return false
       if (!q) return true
-      return `${r.oldName} ${r.newName} ${r.summary} ${r.meta?.mst || ""}`.toLowerCase().includes(q)
+      return `${r.oldName} ${r.newName} ${r.summary} ${r.meta?.mst || ""} ${r.meta?.gntStatusNote || ""}`.toLowerCase().includes(q)
     })
-  }, [records, filter, search])
+  }, [records, filter, gntStatusFilter, search])
 
   const checkedCount = records.filter((r) => r.checked).length
   const allChecked = filtered.length > 0 && filtered.every((r) => r.category === "ERR" || r.checked)
@@ -524,7 +591,8 @@ export default function TaxXmlTool() {
         <StatCard
           label="Giấy nộp thuế (GNT)"
           value={stats.gntCount}
-          hint={`Tổng tiền: ${formatMoney(stats.gntSum)} đ`}
+          hint={`Thành công: ${formatMoney(stats.gntSum)} đ${stats.gntFailed ? ` • ${stats.gntFailed} lỗi` : ""}${stats.gntUnconfirmed ? ` • ${stats.gntUnconfirmed} chưa XN` : ""}`}
+          tone={stats.gntFailed > 0 ? "bad" : "default"}
         />
         <StatCard label="Tờ khai & Thông báo" value={stats.tk} hint={`${stats.tkOnly} Tờ khai • ${stats.tb} Thông báo`} />
         <StatCard
@@ -569,6 +637,35 @@ export default function TaxXmlTool() {
           </div>
         </CardHeader>
 
+        {filter === "GNT" && stats.gntCount > 0 && (
+          <div className="flex flex-wrap items-center gap-2 border-b bg-muted/30 px-4 py-2.5 text-xs">
+            <span className="font-medium text-muted-foreground">Trạng thái GNT:</span>
+            {([
+              { key: "ALL", label: "Tất cả", count: stats.gntCount },
+              { key: "THANH_CONG", label: "Thành công", count: stats.gntSuccess },
+              { key: "KHONG_THANH_CONG", label: "Không thành công", count: stats.gntFailed },
+              { key: "CHUA_XAC_NHAN", label: "Chưa xác nhận", count: stats.gntUnconfirmed },
+            ] as const).map((item) => (
+              <Button
+                key={item.key}
+                type="button"
+                size="sm"
+                variant={gntStatusFilter === item.key ? "default" : "outline"}
+                className="h-7 px-2.5 text-xs"
+                onClick={() => setGntStatusFilter(item.key)}
+              >
+                {item.label}
+                <Badge
+                  variant={gntStatusFilter === item.key ? "secondary" : item.key === "KHONG_THANH_CONG" && item.count > 0 ? "destructive" : "secondary"}
+                  className="ml-1.5 px-1.5 py-0 text-[10px]"
+                >
+                  {item.count}
+                </Badge>
+              </Button>
+            ))}
+          </div>
+        )}
+
         <CardContent className="p-0">
           {!records.length ? (
             <div
@@ -592,9 +689,10 @@ export default function TaxXmlTool() {
               <TaxTable
                 records={filtered}
                 allChecked={allChecked}
-                onToggleAll={(checked) =>
-                  updateRecords((prev) => prev.map((r) => (r.category === "ERR" ? r : { ...r, checked })))
-                }
+                onToggleAll={(checked) => {
+                  const visibleIds = new Set(filtered.filter((r) => r.category !== "ERR").map((r) => r.id))
+                  updateRecords((prev) => prev.map((r) => (visibleIds.has(r.id) ? { ...r, checked } : r)))
+                }}
                 onToggleRow={(id, checked) =>
                   updateRecords((prev) => prev.map((r) => (r.id === id ? { ...r, checked } : r)))
                 }
@@ -617,6 +715,30 @@ export default function TaxXmlTool() {
                     {busyBatch ? <Loader2 className="animate-spin" /> : <Download />}
                     {busyBatch ?? `Tải về file đã đổi tên + PDF (${checkedCount})`}
                   </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={busyBatch !== null || (stats.gtgtCount === 0 && stats.gntCount === 0)}
+                        >
+                          <FileSpreadsheet /> Tải Excel tổng hợp
+                          <ChevronDown className="size-3.5 opacity-70" />
+                        </Button>
+                      }
+                    />
+                    <DropdownMenuContent align="start">
+                      <DropdownMenuItem disabled={stats.gtgtCount === 0} onClick={handleDownloadTongHopExcel}>
+                        <FileSpreadsheet /> Tổng hợp Tờ khai 01/GTGT (.xlsm)
+                        <Badge variant="secondary" className="ml-auto">{stats.gtgtCount}</Badge>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem disabled={stats.gntCount === 0} onClick={handleDownloadGntExcel}>
+                        <FileSpreadsheet /> Tổng hợp Giấy nộp thuế (.xlsx)
+                        <Badge variant="secondary" className="ml-auto">{stats.gntCount}</Badge>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                   <Button variant="outline" size="sm" onClick={() => mergeInputRef.current?.click()}>
                     Cập nhật từ Excel cũ (.xlsm/.xlsx)
                   </Button>

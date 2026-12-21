@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router-dom"
 import { ArrowLeft, ArrowRight, Check } from "lucide-react"
 import { toast } from "sonner"
@@ -28,20 +28,27 @@ export default function BangKeTool() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [data, setData] = useState<BangKeData>(newBangKe)
   const [activeCaseId, setActiveCaseId] = useState<string | null>(null)
+  const activeCaseIdRef = useRef<string | null>(null)
   const [dirty, setDirty] = useState(false)
 
-  // Nạp Case từ URL (?case=...) nếu có
+  // Nạp Case từ URL (?case=...) chỉ khi tham số URL thay đổi (tránh race khi bấm Case mới)
+  const urlCaseId = searchParams.get("case")
   useEffect(() => {
-    const cid = searchParams.get("case")
-    if (!cid || cid === activeCaseId) return
-    getCase<BangKeData>(cid).then((c) => {
+    if (!urlCaseId || urlCaseId === activeCaseIdRef.current) return
+    let cancelled = false
+    getCase<BangKeData>(urlCaseId).then((c) => {
+      if (cancelled) return
       if (c && c.toolId === "bang-ke") {
+        activeCaseIdRef.current = c.id
         setData({ ...c.data, step: Math.min(Math.max(c.data.step ?? 0, 0), 2) })
         setActiveCaseId(c.id)
         setDirty(false)
       }
     })
-  }, [searchParams, activeCaseId])
+    return () => {
+      cancelled = true
+    }
+  }, [urlCaseId])
 
   const update = (patch: Partial<BangKeData>) => {
     setData((prev) => ({ ...prev, ...patch }))
@@ -81,6 +88,7 @@ export default function BangKeTool() {
   }
 
   function handleLoadCase(c: ToolCase<BangKeData>) {
+    activeCaseIdRef.current = c.id
     setData({ ...c.data, step: Math.min(Math.max(c.data.step ?? 0, 0), 2) })
     setActiveCaseId(c.id)
     setDirty(false)
@@ -89,16 +97,23 @@ export default function BangKeTool() {
   }
 
   function handleSavedCase(c: ToolCase<BangKeData>) {
+    activeCaseIdRef.current = c.id
     setActiveCaseId(c.id)
     setDirty(false)
     setSearchParams({ case: c.id }, { replace: true })
   }
 
   function handleNewCase() {
+    activeCaseIdRef.current = null
     setData(newBangKe())
     setActiveCaseId(null)
     setDirty(false)
-    setSearchParams({}, { replace: true })
+    if (searchParams.has("case")) {
+      const next = new URLSearchParams(searchParams)
+      next.delete("case")
+      setSearchParams(next, { replace: true })
+    }
+    toast.success("Đã tạo phiên làm việc mới")
   }
 
   const salesCount = data.sales ? Math.max(0, data.sales.rawRows.length - data.sales.headerRowIdx - 1) : 0

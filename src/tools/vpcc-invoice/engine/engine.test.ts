@@ -182,7 +182,7 @@ describe("gemini-ocr model selection & failover", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it("falls back to gemini-2.5-flash when gemini-3.8-flash returns 404", async () => {
+  it("falls back to gemini-3.6-flash when gemini-3.8-flash returns 404", async () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce({
@@ -203,9 +203,76 @@ describe("gemini-ocr model selection & failover", () => {
 
     const res = await validateGeminiKey("AIzaTestKey")
     expect(res.ok).toBe(true)
-    expect(res.model).toBe("gemini-2.5-flash")
+    expect(res.model).toBe("gemini-3.6-flash")
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(String(fetchMock.mock.calls[0][0])).toContain("/models/gemini-3.8-flash:generateContent")
-    expect(String(fetchMock.mock.calls[1][0])).toContain("/models/gemini-2.5-flash:generateContent")
+    expect(String(fetchMock.mock.calls[1][0])).toContain("/models/gemini-3.6-flash:generateContent")
+  })
+
+  it("falls back to gemini-3.6-flash when gemini-3.8-flash returns 503 high demand", async () => {
+    const timeoutSpy = vi.spyOn(globalThis, "setTimeout").mockImplementation((fn: TimerHandler) => {
+      if (typeof fn === "function") fn()
+      return 0 as unknown as ReturnType<typeof setTimeout>
+    })
+    const highDemandResp = {
+      ok: false,
+      status: 503,
+      json: async () => ({
+        error: {
+          code: 503,
+          message: "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.",
+          status: "UNAVAILABLE",
+        },
+      }),
+    }
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(highDemandResp)
+      .mockResolvedValueOnce(highDemandResp)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ text: "OK" }] } }],
+        }),
+      })
+    vi.stubGlobal("fetch", fetchMock)
+
+    try {
+      const res = await validateGeminiKey("AIzaTestKey")
+      expect(res.ok).toBe(true)
+      expect(res.model).toBe("gemini-3.6-flash")
+      expect(fetchMock).toHaveBeenCalledTimes(3)
+      expect(String(fetchMock.mock.calls[2][0])).toContain("/models/gemini-3.6-flash:generateContent")
+    } finally {
+      timeoutSpy.mockRestore()
+    }
+  })
+
+  it("returns friendly Vietnamese 503 message when all models experience high demand", async () => {
+    const timeoutSpy = vi.spyOn(globalThis, "setTimeout").mockImplementation((fn: TimerHandler) => {
+      if (typeof fn === "function") fn()
+      return 0 as unknown as ReturnType<typeof setTimeout>
+    })
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 503,
+      json: async () => ({
+        error: {
+          code: 503,
+          message: "This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.",
+          status: "UNAVAILABLE",
+        },
+      }),
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    try {
+      const res = await validateGeminiKey("AIzaTestKey")
+      expect(res.ok).toBe(false)
+      expect(res.message).toContain("quá tải tạm thời (503)")
+    } finally {
+      timeoutSpy.mockRestore()
+    }
   })
 })

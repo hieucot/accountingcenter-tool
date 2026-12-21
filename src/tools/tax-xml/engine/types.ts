@@ -1,6 +1,8 @@
 export type TaxCategory = "GNT" | "TK" | "TB" | "ERR"
 export type TaxStatus = "DOI_TEN" | "DA_CHUAN" | "DA_DOI" | "LOI_HTML" | "LOI_XML"
 export type TaxFilter = "ALL" | "GNT" | "TK" | "TB"
+export type GntStatus = "THANH_CONG" | "KHONG_THANH_CONG" | "CHUA_XAC_NHAN"
+export type GntStatusFilter = "ALL" | GntStatus
 
 export interface GntRow {
   soTkTbQd: string
@@ -23,6 +25,8 @@ export interface GntMeta {
   tongTien: number
   taxTag: string
   shortMoney: string
+  gntStatus: GntStatus
+  gntStatusNote: string
   hthucNop: string
   maNguyenTe: string
   maLoaiThue: string

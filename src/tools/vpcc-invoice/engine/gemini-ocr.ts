@@ -7,7 +7,13 @@ import {
 import type { CandidateParty, ExtractedDossier } from "./types"
 
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
-const CANDIDATE_MODELS = ["gemini-3.8-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite"] as const
+const CANDIDATE_MODELS = [
+  "gemini-3.8-flash",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+] as const
 
 interface GeminiResponse {
   candidates?: Array<{
@@ -22,14 +28,28 @@ interface GeminiResponse {
   }
 }
 
-function isRetryableStatus(status: number, message: string): boolean {
-  const m = message.toUpperCase()
+type GeminiApiError = Error & { status?: number; apiStatus?: string }
+
+function isRetryableStatus(status: number, message: string, apiStatus = ""): boolean {
+  const m = `${message} ${apiStatus}`.toUpperCase()
   return (
     status === 429 ||
     status === 503 ||
     m.includes("UNAVAILABLE") ||
     m.includes("RESOURCE_EXHAUSTED") ||
-    m.includes("HIGH DEMAND")
+    m.includes("HIGH DEMAND") ||
+    m.includes("OVERLOADED")
+  )
+}
+
+function isHighDemandError(status: number, message: string, apiStatus = ""): boolean {
+  const m = `${message} ${apiStatus}`.toUpperCase()
+  return (
+    status === 503 ||
+    m.includes("503") ||
+    m.includes("UNAVAILABLE") ||
+    m.includes("HIGH DEMAND") ||
+    m.includes("OVERLOADED")
   )
 }
 
@@ -63,8 +83,9 @@ async function callGeminiModel(opts: {
   const json = (await res.json().catch(() => ({}))) as GeminiResponse
   if (!res.ok || json.error) {
     const msg = json.error?.message || `HTTP ${res.status}`
-    const err = new Error(msg) as Error & { status?: number }
+    const err = new Error(msg) as GeminiApiError
     err.status = res.status
+    err.apiStatus = json.error?.status
     throw err
   }
 
@@ -73,6 +94,23 @@ async function callGeminiModel(opts: {
     throw new Error("Gemini không trả về nội dung.")
   }
   return text
+}
+
+async function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    throw new DOMException("Aborted", "AbortError")
+  }
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(new DOMException("Aborted", "AbortError"))
+    }
+    signal?.addEventListener("abort", onAbort, { once: true })
+  })
 }
 
 async function callWithFailover(opts: {
@@ -85,7 +123,7 @@ async function callWithFailover(opts: {
     throw new Error("Chưa có Gemini API Key. Vui lòng nhập API Key trước khi bóc tách.")
   }
 
-  let lastError: Error | null = null
+  let lastError: GeminiApiError | null = null
 
   for (const model of CANDIDATE_MODELS) {
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -97,7 +135,7 @@ async function callWithFailover(opts: {
         return { text, model }
       } catch (err) {
         if ((err as Error).name === "AbortError") throw err
-        const errorObj = err as Error & { status?: number }
+        const errorObj = err as GeminiApiError
         const status = errorObj.status ?? 0
         if (status === 400 || status === 401 || status === 403) {
           throw errorObj
@@ -106,8 +144,9 @@ async function callWithFailover(opts: {
         if (!lastError || status !== 404) {
           lastError = errorObj
         }
-        if (attempt < 2 && isRetryableStatus(status, errorObj.message)) {
-          await new Promise((r) => setTimeout(r, 500 * attempt))
+        if (attempt < 2 && isRetryableStatus(status, errorObj.message, errorObj.apiStatus)) {
+          const jitter = Math.floor(Math.random() * 350)
+          await sleepWithAbort(1000 * attempt + jitter, opts.signal)
           continue
         }
         break
@@ -116,8 +155,11 @@ async function callWithFailover(opts: {
   }
 
   const msg = lastError?.message || "Không thể kết nối đến AI Gemini."
-  if (msg.includes("503") || msg.toUpperCase().includes("UNAVAILABLE")) {
-    throw new Error("Máy chủ Gemini đang quá tải tạm thời (503). Vui lòng thử lại sau vài giây.")
+  const lastStatus = lastError?.status ?? 0
+  if (isHighDemandError(lastStatus, msg, lastError?.apiStatus)) {
+    throw new Error(
+      "Máy chủ Gemini đang quá tải tạm thời (503). Đã thử tự chuyển sang các model dự phòng nhưng vẫn nghẽn — vui lòng thử lại sau vài giây."
+    )
   }
   throw lastError ?? new Error(msg)
 }

@@ -101,6 +101,25 @@ describe("vat ledger", () => {
     expect(r60k.findings.some((x) => x.kind === "mismatch")).toBe(true)
   })
 
+  it("HĐ có phí khác DSLPhi (OtherCharges = 20.000đ, mẫu C26TBT/4441): không bù trừ nhầm vào tiền hàng", () => {
+    const f = vat([
+      ["C26TBT", 4441, d(28, 10), "CƠ SỞ ĐĂNG KIỂM 72-05D", "3502418741-001", "Phí đăng kiểm ô tô tải đến 2T", "8%", 395454, 31636, 395454, 31636, 447090, "Hóa đơn mới", null],
+      ["C26TBT", 4441, d(28, 10), "CƠ SỞ ĐĂNG KIỂM 72-05D", "3502418741-001", "OtherCharges", "KCT", 20000, 0, 395454, 31636, 447090, "Hóa đơn mới", null],
+      ["C26TBT", 4441, d(28, 10), "CƠ SỞ ĐĂNG KIỂM 72-05D", "3502418741-001", "OtherTaxes", "KCT", 0, 0, 395454, 31636, 447090, "Hóa đơn mới", null],
+    ])
+    const r = processVatLedger(f, { isCompany: true, direction: "purchase", period })
+    expect(r.detailRows[0].tt).toBe(395454)
+    expect(r.detailRows[0].tax).toBe(31636)
+    expect(r.detailRows[0].ghiChu).toBe("")
+    expect(r.detailRows[1].tt).toBe(20000)
+    expect(r.sums.outTH).toBe(415454)
+    expect(r.sums.outTax).toBe(31636)
+    expect(r.sums.outTH + r.sums.outTax).toBe(447090)
+    expect(r.adjustments).toHaveLength(0)
+    expect(r.counts.mismatch).toBe(0)
+    expect(r.findings).toHaveLength(0)
+  })
+
   it("CKTM dương được đổi dấu âm", () => {
     const f = vat([
       ["C26T", 3, d(5, 10), "A", "0100", "Hàng", "10%", 1000, 100, 900, 90, 990, "Hóa đơn gốc", null],
@@ -155,6 +174,42 @@ describe("vat ledger", () => {
     expect(r.sums.outTH).toBe(1000)
     expect(r.sums.origTH).toBe(700)
     expect(r.counts.outOfPeriod).toBe(1)
+  })
+
+  it("Bán ra: HĐ thay thế khác kỳ vẫn ghi nhận số HĐ ở kỳ hiện tại với 0đ và ghi chú trạng thái", () => {
+    const salesHdr = [
+      "Ký hiệu hóa đơn", "Số hóa đơn", "Ngày lập hóa đơn", "Tên khách hàng", "MST khách hàng", "Tên hàng hóa, dịch vụ",
+      "Thuế suất", "Thành tiền chưa thuế", "Tiền thuế", "Tổng tiền chưa thuế", "Tổng tiền thuế", "Tổng tiền thanh toán",
+      "Trạng thái hóa đơn", "Số hóa đơn bị thay thế", "Ngày hóa đơn bị thay thế",
+    ]
+    const f = buildLedgerFile(
+      "banra.xlsx",
+      [
+        salesHdr,
+        ["1C26TAA", 101, d(10, 10), "KH A", "0312345678", "SP 1", "8%", 1000, 80, 1000, 80, 1080, "Hóa đơn gốc", null, null],
+        ["1C26TAA", 102, d(15, 11), "KH B", "0319998888", "SP 2", "10%", 5000, 500, 5000, 500, 5500, "Hóa đơn thay thế", "15", d(20, 8)],
+      ],
+      VAT_SALES_SCHEMA
+    )
+    const r = processVatLedger(f, { isCompany: true, direction: "sales", period })
+    // Kỳ hiện tại giữ số tiền HĐ 101 (1000đ) và vẫn ghi nhận số HĐ 102 với 0đ + ghi chú trạng thái
+    expect(r.sums.outTH).toBe(1000)
+    expect(r.sums.outTax).toBe(80)
+    expect(r.sums.origTH).toBe(5000)
+    expect(r.sums.origTax).toBe(500)
+    expect(r.counts.mismatch).toBe(0)
+
+    const curRow102 = r.detailRows.find((x) => x.soHD === 102)
+    expect(curRow102).toBeDefined()
+    expect(curRow102!.tt).toBe(0)
+    expect(curRow102!.tax).toBe(0)
+    expect(curRow102!.ghiChu).toContain("Hóa đơn thay thế khác kỳ")
+    expect(curRow102!.ghiChu).toContain("không kê số tiền kỳ này")
+
+    const origRow102 = r.origPeriodRows.find((x) => x.soHD === 102)
+    expect(origRow102).toBeDefined()
+    expect(origRow102!.tt).toBe(5000)
+    expect(origRow102!.tax).toBe(500)
   })
 
   it("không rõ kỳ -> finding cần quyết định, override chuyển HĐ về kỳ gốc", () => {

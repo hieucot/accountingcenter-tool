@@ -1,5 +1,5 @@
 import { Link, NavLink, useLocation } from "react-router-dom"
-import { LayoutDashboard, FolderArchive, Pin } from "lucide-react"
+import { LayoutDashboard, FolderArchive, Lock, Pin } from "lucide-react"
 
 import {
   Sidebar,
@@ -18,9 +18,38 @@ import { CATEGORY_LABELS, TOOLS, type ToolCategory } from "@/registry/tools"
 import { usePinnedTools } from "@/lib/case-storage"
 import { ThemeToggle } from "@/components/layout/theme-toggle"
 
-function NavItem({ to, icon: Icon, label, pinned }: { to: string; icon: React.ElementType; label: string; pinned?: boolean }) {
+function NavItem({
+  to,
+  icon: Icon,
+  label,
+  pinned,
+  disabled,
+}: {
+  to: string
+  icon: React.ElementType
+  label: string
+  pinned?: boolean
+  disabled?: boolean
+}) {
   const { pathname } = useLocation()
-  const active = to === "/" ? pathname === "/" : pathname.startsWith(to)
+  const active =
+    !disabled && (to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`))
+  if (disabled) {
+    return (
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          disabled
+          aria-disabled="true"
+          tooltip={`${label} (Tạm khóa)`}
+          className="cursor-not-allowed opacity-50 hover:bg-transparent"
+        >
+          <Icon />
+          <span>{label}</span>
+          <Lock className="ml-auto size-3 opacity-60" />
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    )
+  }
   return (
     <SidebarMenuItem>
       {active && (
@@ -81,7 +110,14 @@ export function AppSidebar() {
               <SidebarGroupContent>
                 <SidebarMenu>
                   {tools.map((t) => (
-                    <NavItem key={t.id} to={`/tools/${t.id}`} icon={t.icon} label={t.name} pinned={pinned.includes(t.id)} />
+                    <NavItem
+                      key={t.id}
+                      to={`/tools/${t.id}`}
+                      icon={t.icon}
+                      label={t.name}
+                      pinned={pinned.includes(t.id)}
+                      disabled={t.disabled}
+                    />
                   ))}
                 </SidebarMenu>
               </SidebarGroupContent>

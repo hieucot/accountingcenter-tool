@@ -7,7 +7,7 @@ import { getTool } from "@/registry/tools"
 export default function ToolPage() {
   const { toolId = "" } = useParams()
   const tool = getTool(toolId)
-  if (!tool) return <Navigate to="/" replace />
+  if (!tool || tool.disabled) return <Navigate to="/" replace />
   const Tool = tool.component
   return (
     <div className="mx-auto max-w-7xl">

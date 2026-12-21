@@ -1,5 +1,5 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react"
-import { FileSpreadsheet, FileText, Landmark, Scale, ScanLine, ShieldAlert, type LucideIcon } from "lucide-react"
+import { FileSpreadsheet, FileText, GitCompareArrows, Landmark, Scale, ScanLine, ShieldAlert, type LucideIcon } from "lucide-react"
 
 export type ToolCategory = "tax" | "invoice" | "ledger"
 export type ToolStatus = "active" | "beta" | "maintenance"
@@ -11,6 +11,7 @@ export interface ToolDefinition {
   version: string
   category: ToolCategory
   status: ToolStatus
+  disabled?: boolean
   icon: LucideIcon
   component: LazyExoticComponent<ComponentType>
 }
@@ -39,6 +40,17 @@ export const TOOLS: ToolDefinition[] = [
     status: "active",
     icon: FileSpreadsheet,
     component: lazy(() => import("@/tools/bang-ke")),
+  },
+  {
+    id: "bang-ke-compare",
+    name: "So sánh Bảng kê",
+    description:
+      "Đối chiếu bảng kê Bán ra & Mua vào của bạn với dữ liệu xử lý từ tool Bảng kê để tìm hóa đơn lệch, thiếu hoặc thừa.",
+    version: "1.0.0",
+    category: "ledger",
+    status: "active",
+    icon: GitCompareArrows,
+    component: lazy(() => import("@/tools/bang-ke-compare")),
   },
   {
     id: "tax-xml",
@@ -70,6 +82,7 @@ export const TOOLS: ToolDefinition[] = [
     version: "1.0.0",
     category: "tax",
     status: "active",
+    disabled: true,
     icon: Scale,
     component: lazy(() => import("@/tools/ledger-reconcile")),
   },
@@ -92,6 +105,7 @@ export const TOOLS: ToolDefinition[] = [
     version: "1.0.0",
     category: "invoice",
     status: "active",
+    disabled: true,
     icon: ShieldAlert,
     component: lazy(() => import("@/tools/invoice-audit")),
   },

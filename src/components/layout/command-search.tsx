@@ -48,7 +48,7 @@ export function CommandSearch() {
         <CommandList>
           <CommandEmpty>Không tìm thấy kết quả.</CommandEmpty>
           <CommandGroup heading="Tool">
-            {TOOLS.map((t) => (
+            {TOOLS.filter((t) => !t.disabled).map((t) => (
               <CommandItem key={t.id} value={`tool ${t.name}`} onSelect={() => go(`/tools/${t.id}`)}>
                 <t.icon /> {t.name}
               </CommandItem>

@@ -24,6 +24,26 @@ const TAX_SORT: SortAccessors<TaxRecord> = {
   status: (r) => STATUS_MAP[r.status].label,
 }
 
+const GNT_STATUS_BADGE: Record<
+  "THANH_CONG" | "KHONG_THANH_CONG" | "CHUA_XAC_NHAN",
+  { label: string; variant: "default" | "secondary" | "destructive" | "outline"; className?: string }
+> = {
+  THANH_CONG: {
+    label: "Thành công",
+    variant: "secondary",
+    className: "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
+  },
+  KHONG_THANH_CONG: {
+    label: "Không thành công",
+    variant: "destructive",
+  },
+  CHUA_XAC_NHAN: {
+    label: "Chưa xác nhận",
+    variant: "outline",
+    className: "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+  },
+}
+
 export function TaxTable({
   records,
   allChecked,
@@ -52,7 +72,7 @@ export function TaxTable({
           <SortableHead label="Tên hiện tại" sortKey="oldName" {...head} />
           <TableHead className="min-w-72">Tên mới đề xuất (có thể sửa tay)</TableHead>
           <SortableHead label="Thông tin trích xuất" sortKey="summary" {...head} />
-          <SortableHead label="Trạng thái" sortKey="status" className="w-28" {...head} />
+          <SortableHead label="Trạng thái" sortKey="status" className="w-36" {...head} />
           <TableHead className="w-28 text-right">Thao tác</TableHead>
         </TableRow>
       </TableHeader>
@@ -60,6 +80,8 @@ export function TaxTable({
         {sorted.map((rec) => {
           const st = STATUS_MAP[rec.status]
           const pdfCount = rec.companionPdfs?.length ?? 0
+          const gntSt = rec.category === "GNT" ? GNT_STATUS_BADGE[rec.meta?.gntStatus || "THANH_CONG"] : null
+          const gntNote = rec.category === "GNT" ? rec.meta?.gntStatusNote : ""
           return (
             <TableRow key={rec.id}>
               <TableCell>
@@ -112,7 +134,17 @@ export function TaxTable({
                 )}
               </TableCell>
               <TableCell>
-                <Badge variant={st.variant}>{st.label}</Badge>
+                <div className="flex flex-col items-start gap-1">
+                  <Badge variant={st.variant}>{st.label}</Badge>
+                  {gntSt && (
+                    <Badge variant={gntSt.variant} className={gntSt.className} title={gntNote || undefined}>
+                      {gntSt.label}
+                    </Badge>
+                  )}
+                  {rec.category === "GNT" && rec.meta?.gntStatus === "KHONG_THANH_CONG" && gntNote && (
+                    <span className="max-w-44 text-[11px] leading-snug text-destructive">{gntNote}</span>
+                  )}
+                </div>
               </TableCell>
               <TableCell className="text-right">
                 {rec.category !== "ERR" && (

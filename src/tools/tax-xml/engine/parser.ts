@@ -1,6 +1,6 @@
 import * as pdfjsLib from "pdfjs-dist"
 
-import type { CompanionPdf, GntMeta, GtgtData, TaxRecord, ToKhaiMeta } from "./types"
+import type { CompanionPdf, GntMeta, GntStatus, GtgtData, TaxRecord, ToKhaiMeta } from "./types"
 import {
   formatMoney,
   formatShortAmount,
@@ -68,6 +68,93 @@ function extractCnFromSubject(subj: string): string {
   return m ? m[1].trim() : ""
 }
 
+const GNT_FAIL_REGEX =
+  /khong\s+thanh\s+cong|chua\s+thanh\s+cong|tu\s+choi|that\s+bai|khong\s+du\s+so\s+du|so\s+du\s+khong\s+du|tai\s+khoan\s+khong\s+du|bi\s+huy|da\s+huy|huy\s+bo|giao\s+dich\s+loi|nop\s+thue\s+loi|khong\s+chap\s+nhan|\bfail(?:ed)?\b|\breject(?:ed)?\b|\berror\b|\bdenied\b|\bcancel(?:led|ed)?\b/
+
+const GNT_SUCCESS_REGEX =
+  /thanh\s+cong|da\s+nop|hoan\s+thanh|da\s+trich\s+no|da\s+hach\s+toan|\bsuccess\b|\bcompleted\b/
+
+const BANK_CN_REGEX =
+  /ngan\s*hang|\bbank\b|vietcombank|vietinbank|agribank|bidv|techcombank|vpbank|sacombank|tpbank|hdbank|seabank|eximbank|shb|acb|ocb|vib|msb|mb\b|kho\s*bac|kbnn/
+
+export function detectGntStatus(doc: Document, signatures: GntMeta["signatures"] = []): {
+  gntStatus: GntStatus
+  gntStatusNote: string
+} {
+  const errCode =
+    getTagText(doc, "MA_LOI") ||
+    getTagText(doc, "ERR_CODE") ||
+    getTagText(doc, "MA_LDO")
+  const errDesc =
+    getTagText(doc, "MOTA_LOI") ||
+    getTagText(doc, "MO_TA_LOI") ||
+    getTagText(doc, "LYDO_TUCHOI") ||
+    getTagText(doc, "LY_DO_TU_CHOI") ||
+    getTagText(doc, "LY_DO") ||
+    getTagText(doc, "NOI_DUNG_LOI") ||
+    getTagText(doc, "NDUNG_LOI") ||
+    getTagText(doc, "TEN_LOI") ||
+    getTagText(doc, "ERR_MSG")
+
+  const normErrCode = errCode.trim().toUpperCase()
+  const isOkCode = !normErrCode || ["0", "00", "000", "200", "OK", "SUCCESS", "TC"].includes(normErrCode)
+  if (!isOkCode) {
+    return {
+      gntStatus: "KHONG_THANH_CONG",
+      gntStatusNote: errDesc || `Mã lỗi: ${errCode.trim()}`,
+    }
+  }
+  if (errDesc) {
+    const normErrDesc = stripAccents(errDesc).toLowerCase()
+    if (!GNT_SUCCESS_REGEX.test(normErrDesc) || GNT_FAIL_REGEX.test(normErrDesc)) {
+      return { gntStatus: "KHONG_THANH_CONG", gntStatusNote: errDesc }
+    }
+  }
+
+  const statusText = [
+    getTagText(doc, "TRANG_THAI"),
+    getTagText(doc, "TT_GDICH"),
+    getTagText(doc, "TTHAI"),
+    getTagText(doc, "TTHAI_GD"),
+    getTagText(doc, "TRANGTHAI_GD"),
+    getTagText(doc, "TRANG_THAI_NOP"),
+    getTagText(doc, "KET_QUA"),
+    getTagText(doc, "KQUA_XLY"),
+    getTagText(doc, "NDUNG_TB"),
+    getTagText(doc, "GHI_CHU_NH"),
+    getTagText(doc, "GHI_CHU_NHTM"),
+  ]
+    .filter(Boolean)
+    .join(" — ")
+
+  if (statusText) {
+    const normStatus = stripAccents(statusText).toLowerCase().replace(/\s+/g, " ")
+    if (GNT_FAIL_REGEX.test(normStatus)) {
+      return { gntStatus: "KHONG_THANH_CONG", gntStatusNote: statusText }
+    }
+    if (GNT_SUCCESS_REGEX.test(normStatus)) {
+      return { gntStatus: "THANH_CONG", gntStatusNote: statusText }
+    }
+  }
+
+  const sigProps = Array.from(doc.getElementsByTagName("SignatureProperty"))
+  const hasNhtmTimeProp = sigProps.some((sp) => /NHTM|BANK|KBNN/i.test(sp.getAttribute("Id") || ""))
+  const sigEls = Array.from(doc.getElementsByTagName("Signature"))
+  const hasNhtmSigId = sigEls.some((s) => /NHTM|BANK|KBNN/i.test(s.getAttribute("Id") || ""))
+  const hasBankCn = signatures.some((s) => BANK_CN_REGEX.test(stripAccents(s.cn).toLowerCase()))
+  const soCtu = getTagText(doc, "SO_CTU")
+  const ngayNop = getTagText(doc, "NGAY_NOP")
+
+  if (hasNhtmTimeProp || hasNhtmSigId || hasBankCn || Boolean(soCtu) || Boolean(ngayNop)) {
+    return { gntStatus: "THANH_CONG", gntStatusNote: "" }
+  }
+
+  return {
+    gntStatus: "CHUA_XAC_NHAN",
+    gntStatusNote: "Chưa có xác nhận từ ngân hàng (NHTM)",
+  }
+}
+
 export function parseGntXml(doc: Document, fileName: string, lastModified?: number): {
   category: "GNT"
   proposedName: string
@@ -99,6 +186,8 @@ export function parseGntXml(doc: Document, fileName: string, lastModified?: numb
     if (cn || dtStr) signatures.push({ cn: cn || "Đơn vị ký số", dateTime: dtStr })
   }
 
+  const { gntStatus, gntStatusNote } = detectGntStatus(doc, signatures)
+
   const tongTien = Number(getTagText(doc, "TONG_TIEN")) || 0
   const rows = Array.from(doc.getElementsByTagName("ROW_CTIET")).map((r) => {
     const get = (t: string) => (r.getElementsByTagName(t)[0]?.textContent || "").replace(/\s+/g, " ").trim()
@@ -118,17 +207,26 @@ export function parseGntXml(doc: Document, fileName: string, lastModified?: numb
     taxLabels.length === 1 ? taxLabels[0] : taxLabels.length === 2 ? taxLabels.join("-") : taxLabels.length > 2 ? "NHIEUMUC" : "THUE"
   const shortMoney = formatShortAmount(tongTien)
   const ext = fileName.split(".").pop()?.toLowerCase() || "xml"
+  const statusSuffix = gntStatus === "KHONG_THANH_CONG" ? "_KhongThanhCong" : ""
+  const statusSummaryTag =
+    gntStatus === "KHONG_THANH_CONG"
+      ? " | Không thành công"
+      : gntStatus === "CHUA_XAC_NHAN"
+        ? " | Chưa xác nhận"
+        : ""
 
   return {
     category: "GNT",
-    proposedName: `${submitDate}_GNT_${taxTag}_${shortMoney}.${ext}`,
-    summary: `${submitDate} | ${taxTag} | ${formatMoney(tongTien)} đ`,
+    proposedName: `${submitDate}_GNT_${taxTag}_${shortMoney}${statusSuffix}.${ext}`,
+    summary: `${submitDate} | ${taxTag} | ${formatMoney(tongTien)} đ${statusSummaryTag}`,
     meta: {
       submitDate,
       ngayLap: getTagText(doc, "NGAY_LAP"),
       tongTien,
       taxTag,
       shortMoney,
+      gntStatus,
+      gntStatusNote,
       hthucNop: getTagText(doc, "HTHUC_NOP") || "CK",
       maNguyenTe: getTagText(doc, "MA_NGUYENTE") || "VND",
       maLoaiThue: getTagText(doc, "MA_LOAI_THUE") || "01",
@@ -502,7 +600,8 @@ export function analyzeXmlContent(
   const parsed = isGnt
     ? parseGntXml(doc, fileName, opts?.lastModified)
     : parseToKhaiXml(doc, fileName, rawXml, opts?.lastModified)
-  const allowRenameWithoutSig = parsed.category === "TB"
+  const isFailedGnt = parsed.category === "GNT" && parsed.meta.gntStatus === "KHONG_THANH_CONG"
+  const allowRenameWithoutSig = parsed.category === "TB" || isFailedGnt
   const proposedName = hasSig || allowRenameWithoutSig ? parsed.proposedName : fileName
   const alreadyOk = fileName === proposedName
 
@@ -512,14 +611,16 @@ export function analyzeXmlContent(
     category: parsed.category,
     status: alreadyOk ? "DA_CHUAN" : "DOI_TEN",
     note:
-      !hasSig && !allowRenameWithoutSig
-        ? "Chưa có chữ ký số — giữ nguyên tên gốc"
-        : alreadyOk
-          ? "Tên file đã đúng chuẩn"
-          : "Sẵn sàng đổi tên",
+      isFailedGnt
+        ? parsed.meta.gntStatusNote || "Giấy nộp thuế không thành công"
+        : !hasSig && !allowRenameWithoutSig
+          ? "Chưa có chữ ký số — giữ nguyên tên gốc"
+          : alreadyOk
+            ? "Tên file đã đúng chuẩn"
+            : "Sẵn sàng đổi tên",
     summary: parsed.summary,
     meta: parsed.meta,
-    checked: !alreadyOk,
+    checked: !alreadyOk && !isFailedGnt,
   }
 }
 

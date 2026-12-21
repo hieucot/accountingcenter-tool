@@ -15,10 +15,12 @@ import {
 import { allocateUniqueArchivePath, detectToKhaiFolder, getArchiveDir } from "./organize"
 import {
   detectFormCode,
+  detectGntStatus,
   detectGntTaxLabel,
   detectNotificationType,
   detectYearAndPeriod,
   hasDigitalSignature,
+  parseGntXml,
   parsePeriodFromText,
   parseSubmitStatusFromText,
   parseToKhaiXml,
@@ -530,5 +532,115 @@ describe("tax-xml helpers & parsers", () => {
         companionPdfs: [],
       })
     ).toBe("TO_KHAI/2022/HoaDon")
+  })
+
+  it("detectGntStatus & parseGntXml nhận diện đúng GNT Thành công, Không thành công và Chưa xác nhận", async () => {
+    const makeGntDoc = (
+      tags: Record<string, string>,
+      opts?: { sigPropIds?: string[]; sigIds?: string[] }
+    ) =>
+      ({
+        getElementsByTagName: (tag: string) => {
+          if (tag === "SignatureProperty") {
+            return (opts?.sigPropIds || []).map((id) => ({
+              getAttribute: (a: string) => (a === "Id" ? id : null),
+              getElementsByTagName: (t: string) =>
+                t === "DateTimeStamp" ? [{ textContent: "10042026103000" }] : [],
+            }))
+          }
+          if (tag === "Signature") {
+            return (opts?.sigIds || []).map((id) => ({
+              getAttribute: (a: string) => (a === "Id" ? id : null),
+              getElementsByTagName: () => [],
+            }))
+          }
+          if (tag === "ROW_CTIET") {
+            return [
+              {
+                getElementsByTagName: (t: string) => {
+                  const m: Record<string, string> = {
+                    MA_NDKT: "1701",
+                    MA_CHUONG: "754",
+                    KY_THUE: "Q1/2026",
+                    NDUNG_NOP: "Thuế GTGT",
+                    TIEN_PNOP: tags.TONG_TIEN || "5000000",
+                  }
+                  return t in m ? [{ textContent: m[t] }] : []
+                },
+              },
+            ]
+          }
+          return tag in tags ? [{ textContent: tags[tag], children: [] }] : []
+        },
+      }) as unknown as Document
+
+    // 1. Thành công (có TimeSignatureNHTM)
+    const okRes = parseGntXml(
+      makeGntDoc({ NGAY_LAP: "10/04/2026", TONG_TIEN: "5000000", SO_CTU: "CT001" }, { sigPropIds: ["TimeSignatureNHTM"] }),
+      "gnt_ok.xml"
+    )
+    expect(okRes.meta.gntStatus).toBe("THANH_CONG")
+    expect(okRes.proposedName).toBe("2026-04-10_GNT_GTGT_5tr.xml")
+
+    // 2. Không thành công (có mã lỗi / mô tả lỗi từ ngân hàng)
+    const failRes = parseGntXml(
+      makeGntDoc({
+        NGAY_LAP: "10/04/2026",
+        TONG_TIEN: "8000000",
+        MA_LOI: "99",
+        MOTA_LOI: "Tài khoản không đủ số dư",
+      }),
+      "gnt_fail.xml"
+    )
+    expect(failRes.meta.gntStatus).toBe("KHONG_THANH_CONG")
+    expect(failRes.meta.gntStatusNote).toContain("không đủ số dư")
+    expect(failRes.proposedName).toBe("2026-04-10_GNT_GTGT_8tr_KhongThanhCong.xml")
+
+    // 3. Không thành công qua thẻ TRANG_THAI
+    const failByStatus = detectGntStatus(
+      makeGntDoc({ TRANG_THAI: "Nộp thuế không thành công - Ngân hàng từ chối" })
+    )
+    expect(failByStatus.gntStatus).toBe("KHONG_THANH_CONG")
+
+    // 4. Chưa xác nhận (chưa có NHTM, không có lỗi)
+    const pendingRes = parseGntXml(makeGntDoc({ NGAY_LAP: "10/04/2026", TONG_TIEN: "3000000" }), "gnt_pending.xml")
+    expect(pendingRes.meta.gntStatus).toBe("CHUA_XAC_NHAN")
+
+    // 5. buildGntSummaryWorkbookBuffer chỉ cộng tổng tiền GNT Thành công
+    const sumRes = await buildGntSummaryWorkbookBuffer([
+      {
+        id: "ok",
+        relPath: "ok.xml",
+        oldName: "ok.xml",
+        newName: okRes.proposedName,
+        category: "GNT",
+        status: "DOI_TEN",
+        note: "",
+        summary: okRes.summary,
+        meta: okRes.meta,
+        checked: true,
+        rawXml: "",
+      },
+      {
+        id: "fail",
+        relPath: "fail.xml",
+        oldName: "fail.xml",
+        newName: failRes.proposedName,
+        category: "GNT",
+        status: "DOI_TEN",
+        note: failRes.meta.gntStatusNote,
+        summary: failRes.summary,
+        meta: failRes.meta,
+        checked: false,
+        rawXml: "",
+      },
+    ])
+    expect(sumRes.gntCount).toBe(2)
+    expect(sumRes.totalAmount).toBe(5_000_000)
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(sumRes.buffer)
+    const wsDet = wb.getWorksheet("Chi tiết GNT")!
+    const statuses = [wsDet.getCell("M2").value, wsDet.getCell("M3").value].sort()
+    expect(statuses).toEqual(["Không thành công", "Thành công"])
   })
 })

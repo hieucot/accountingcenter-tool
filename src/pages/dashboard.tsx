@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
-import { Pin, PinOff } from "lucide-react"
+import { Lock, Pin, PinOff } from "lucide-react"
 
 import { PageHeader } from "@/components/layout/page-header"
 import { PeriodOverview } from "@/components/shared/period-overview"
@@ -62,24 +62,36 @@ export default function Dashboard() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {tools.map((t) => (
-          <Card key={t.id}>
+          <Card key={t.id} className={t.disabled ? "opacity-60" : undefined}>
             <CardHeader>
               <div className="flex items-start justify-between gap-2">
                 <div className="flex size-10 items-center justify-center rounded-lg bg-muted"><t.icon className="size-5" /></div>
-                <Button variant="ghost" size="icon-sm" onClick={() => toggle(t.id)} aria-label="Ghim">
-                  {pinned.includes(t.id) ? <PinOff /> : <Pin />}
-                </Button>
+                {!t.disabled && (
+                  <Button variant="ghost" size="icon-sm" onClick={() => toggle(t.id)} aria-label="Ghim">
+                    {pinned.includes(t.id) ? <PinOff /> : <Pin />}
+                  </Button>
+                )}
               </div>
               <CardTitle>{t.name}</CardTitle>
               <CardDescription>{t.description}</CardDescription>
             </CardHeader>
             <CardContent className="flex gap-2">
-              <Badge variant={t.status === "active" ? "default" : "secondary"}>{STATUS_LABELS[t.status]}</Badge>
+              {t.disabled ? (
+                <Badge variant="secondary">Tạm khóa</Badge>
+              ) : (
+                <Badge variant={t.status === "active" ? "default" : "secondary"}>{STATUS_LABELS[t.status]}</Badge>
+              )}
               <Badge variant="outline">{CATEGORY_LABELS[t.category]}</Badge>
               <Badge variant="outline">v{t.version}</Badge>
             </CardContent>
             <CardFooter>
-              <Button nativeButton={false} render={<Link to={`/tools/${t.id}`} />}>Mở tool</Button>
+              {t.disabled ? (
+                <Button variant="outline" disabled>
+                  <Lock /> Tạm khóa
+                </Button>
+              ) : (
+                <Button nativeButton={false} render={<Link to={`/tools/${t.id}`} />}>Mở tool</Button>
+              )}
             </CardFooter>
           </Card>
         ))}
