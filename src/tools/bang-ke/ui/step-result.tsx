@@ -199,7 +199,7 @@ export function StepResult({ data, computed }: { data: BangKeData; computed: Com
     const origSumByKey = new Map<string, { tt: number; tax: number; period: string }>()
     for (const d of activeVat.origPeriodRows) {
       const k = `${d.kyHieu}||${d.soHD}`
-      const cur = origSumByKey.get(k) ?? { tt: 0, tax: 0, period: d.origPeriod }
+      const cur = origSumByKey.get(k) ?? { tt: 0, tax: 0, period: d.origPeriod ?? "" }
       cur.tt += d.tt
       cur.tax += d.tax
       origSumByKey.set(k, cur)

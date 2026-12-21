@@ -272,7 +272,7 @@ export function itemsFromBangKeComputed(computed: Computed): {
     sales = computed.salesVat.detailRows.map((d, idx) => ({
       rowNum: idx + 2,
       kyHieu: d.kyHieu || "",
-      soHD: d.soHD || "",
+      soHD: String(d.soHD ?? ""),
       ngay: normalizeDateIso(d.ngay),
       tenKH: d.tenKH || "",
       mst: d.mst || "",
@@ -290,7 +290,7 @@ export function itemsFromBangKeComputed(computed: Computed): {
     sales = computed.hkd.detailRows.map((d, idx) => ({
       rowNum: idx + 2,
       kyHieu: d.kyHieu || "",
-      soHD: d.soHD || "",
+      soHD: String(d.soHD ?? ""),
       ngay: normalizeDateIso(d.ngay),
       tenKH: d.khachHang || "",
       mst: d.mst || "",
@@ -311,7 +311,7 @@ export function itemsFromBangKeComputed(computed: Computed): {
     purchase = computed.purchase.detailRows.map((d, idx) => ({
       rowNum: idx + 2,
       kyHieu: d.kyHieu || "",
-      soHD: d.soHD || "",
+      soHD: String(d.soHD ?? ""),
       ngay: normalizeDateIso(d.ngay),
       tenKH: d.tenKH || "",
       mst: d.mst || "",
