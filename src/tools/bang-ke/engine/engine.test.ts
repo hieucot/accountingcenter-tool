@@ -366,3 +366,92 @@ describe("bang-ke defaults & suggestCustomer", () => {
     expect(suggestCustomer(f, "sales")).toBeNull()
   })
 })
+
+describe("bang-ke: soHD kiểu number & gom hóa đơn ăn uống Tiếp khách", () => {
+  it("chuẩn hóa Số hóa đơn dạng chuỗi chữ số sang number cho cả Bán ra và Mua vào", () => {
+    const salesFile = buildLedgerFile(
+      "ban-ra.xlsx",
+      [
+        ["Ký hiệu", "Số hóa đơn", "Ngày lập", "Tên khách hàng", "Tên hàng", "Thành tiền", "Thuế suất", "Tiền thuế", "Tổng tiền thanh toán"],
+        ["1C26TAA", "0000441", d(10, 10), "Công ty A", "Dịch vụ tư vấn", 1000000, "8%", 80000, 1080000],
+      ],
+      VAT_SALES_SCHEMA
+    )
+    const salesRes = processVatLedger(salesFile, { isCompany: true, direction: "sales", period })
+    expect(salesRes.detailRows[0].soHD).toBe(441)
+    expect(typeof salesRes.detailRows[0].soHD).toBe("number")
+    expect(salesRes.reconRows[0].soHD).toBe(441)
+
+    const purchFile = buildLedgerFile(
+      "mua-vao.xlsx",
+      [
+        ["Ký hiệu", "Số hóa đơn", "Ngày lập", "Tên người bán", "Tên hàng", "Thành tiền", "Thuế suất", "Tiền thuế", "Tổng tiền thanh toán"],
+        ["2C26TBB", "00099", d(12, 10), "Công ty Văn Phòng Phẩm", "Giấy A4", 500000, "8%", 40000, 540000],
+      ],
+      VAT_PURCH_SCHEMA
+    )
+    const purchRes = processVatLedger(purchFile, { isCompany: true, direction: "purchase", period })
+    expect(purchRes.detailRows[0].soHD).toBe(99)
+    expect(typeof purchRes.detailRows[0].soHD).toBe("number")
+  })
+
+  it("tự nhận diện hóa đơn ăn uống bên Mua vào, gom theo từng mức thuế suất thành Tiếp khách và cho phép bỏ chọn", () => {
+    const purchFile = buildLedgerFile(
+      "mua-vao-tiep-khach.xlsx",
+      [
+        ["Ký hiệu", "Số hóa đơn", "Ngày lập", "Tên người bán", "Tên hàng", "ĐVT", "Số lượng", "Đơn giá", "Thành tiền", "Thuế suất", "Tiền thuế", "Tổng tiền thanh toán"],
+        ["1C26TNH", "00123", d(15, 10), "Nhà hàng Hải Sản Biển Xanh", "Lẩu hải sản", "Nồi", 2, 500000, 1000000, "8%", 80000, 1650000],
+        ["1C26TNH", "00123", d(15, 10), "Nhà hàng Hải Sản Biển Xanh", "Gỏi mực", "Đĩa", 1, 200000, 200000, "8%", 16000, 1650000],
+        ["1C26TNH", "00123", d(15, 10), "Nhà hàng Hải Sản Biển Xanh", "Bia Tiger", "Thùng", 1, 321818, 321818, "10%", 32182, 1650000],
+        ["1C26TVP", "00124", d(16, 10), "Công ty Văn phòng phẩm ABC", "Bìa còng hồ sơ", "Cái", 5, 40000, 200000, "8%", 16000, 216000],
+      ],
+      VAT_PURCH_SCHEMA
+    )
+
+    // Mặc định (4B): tự chọn gom hóa đơn ăn uống 123, không chọn nhầm "Bìa còng" ở hóa đơn 124
+    const resDefault = processVatLedger(purchFile, { isCompany: true, direction: "purchase", period })
+    expect(resDefault.diningCandidates).toHaveLength(2)
+    expect(resDefault.diningCandidates?.find((c) => c.soHD === 123)?.suggested).toBe(true)
+    expect(resDefault.diningCandidates?.find((c) => c.soHD === 124)?.suggested).toBe(false)
+
+    // HĐ 123 có 2 mức thuế (8% và 10%) -> gom thành 2 dòng "Tiếp khách" với ĐVT/SL/Đơn giá/Ghi chú trống
+    const rows123 = resDefault.detailRows.filter((r) => r.soHD === 123)
+    expect(rows123).toHaveLength(2)
+    expect(rows123[0]).toMatchObject({
+      soHD: 123,
+      tenHang: "Tiếp khách",
+      dvt: "",
+      sl: "",
+      donGia: "",
+      tt: 1200000,
+      tsLabel: 0.08,
+      tax: 96000,
+      ghiChu: "",
+    })
+    expect(rows123[1]).toMatchObject({
+      soHD: 123,
+      tenHang: "Tiếp khách",
+      dvt: "",
+      sl: "",
+      donGia: "",
+      tt: 321818,
+      tsLabel: 0.1,
+      tax: 32182,
+      ghiChu: "",
+    })
+    // Đối chiếu lệch vẫn khớp 0đ
+    const recon123 = resDefault.reconRows.find((r) => r.soHD === 123)!
+    expect(recon123.diffTH).toBe(0)
+    expect(recon123.diffTax).toBe(0)
+    expect(recon123.diffPay).toBe(0)
+
+    // Khi người dùng bỏ tích HĐ 123 ở Bước 2 -> giữ nguyên 3 dòng hàng gốc
+    const resUnchecked = processVatLedger(purchFile, {
+      isCompany: true,
+      direction: "purchase",
+      period,
+      diningOverrides: { "1C26TNH||123": false },
+    })
+    expect(resUnchecked.detailRows.filter((r) => r.soHD === 123)).toHaveLength(3)
+  })
+})

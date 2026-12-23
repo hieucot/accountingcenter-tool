@@ -2,6 +2,7 @@ import ExcelJS from "exceljs"
 
 import { detectGntTaxLabel } from "./parser"
 import type { GntMeta, GntStatus, TaxRecord } from "./types"
+import { formatDateVN, isoToUtcDate } from "./utils"
 
 const hdrFill: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F4E78" } }
 const hdrFont = { name: "Calibri", size: 11, bold: true, color: { argb: "FFFFFFFF" } }
@@ -182,10 +183,11 @@ export async function buildGntSummaryWorkbookBuffer(
   )
 
   lines.forEach((l, idx) => {
+    const dateCellVal = isoToUtcDate(l.submitDate) ?? formatDateVN(l.submitDate)
     const row = wsDet.addRow([
       idx + 1,
       l.year,
-      l.submitDate,
+      dateCellVal,
       l.taxTag,
       l.kyThue,
       l.maChuong,
@@ -206,6 +208,7 @@ export async function buildGntSummaryWorkbookBuffer(
     row.getCell(1).alignment = { horizontal: "center" }
     row.getCell(2).alignment = { horizontal: "center" }
     row.getCell(3).alignment = { horizontal: "center" }
+    if (dateCellVal instanceof Date) row.getCell(3).numFmt = "dd/mm/yyyy"
     row.getCell(6).alignment = { horizontal: "center" }
     row.getCell(7).alignment = { horizontal: "center" }
     row.getCell(9).numFmt = "#,##0"

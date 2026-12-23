@@ -2,6 +2,7 @@ import * as pdfjsLib from "pdfjs-dist"
 
 import type { CompanionPdf, GntMeta, GntStatus, GtgtData, TaxRecord, ToKhaiMeta } from "./types"
 import {
+  formatDateVN,
   formatMoney,
   formatShortAmount,
   getFolderKey,
@@ -218,7 +219,7 @@ export function parseGntXml(doc: Document, fileName: string, lastModified?: numb
   return {
     category: "GNT",
     proposedName: `${submitDate}_GNT_${taxTag}_${shortMoney}${statusSuffix}.${ext}`,
-    summary: `${submitDate} | ${taxTag} | ${formatMoney(tongTien)} đ${statusSummaryTag}`,
+    summary: `${formatDateVN(submitDate)} | ${taxTag} | ${formatMoney(tongTien)} đ${statusSummaryTag}`,
     meta: {
       submitDate,
       ngayLap: getTagText(doc, "NGAY_LAP"),
@@ -783,9 +784,84 @@ export async function attachCompanionPdfs(records: TaxRecord[], pdfItems: Compan
     }
 
     if (matchedRec) {
-      matchedRec.companionPdfs!.push(p)
+      const alreadyAttached = (matchedRec.companionPdfs || []).some(
+        (x) => x.file.name === p.file.name && x.file.size === p.file.size
+      )
+      if (!alreadyAttached) {
+        matchedRec.companionPdfs!.push(p)
+      }
       remaining.delete(p)
     }
+  }
+}
+
+function recordDedupKey(r: TaxRecord): string {
+  const xml = (r.rawXml || "").trim()
+  if (xml) return `xml:${xml}`
+  return `file:${r.oldName.toLowerCase()}::${r.file?.size ?? 0}::${r.summary}`
+}
+
+/** Gộp hồ sơ mới vào danh sách hiện có: chống trùng, ghép bổ sung PDF đi kèm và tránh trùng tên đầu ra. */
+export async function mergeTaxRecords(
+  existing: TaxRecord[],
+  incoming: TaxRecord[],
+  incomingPdfs: CompanionPdf[] = []
+): Promise<{
+  merged: TaxRecord[]
+  addedCount: number
+  skippedDupCount: number
+  addedPdfOnlyCount: number
+  attachedPdfCount: number
+}> {
+  const merged: TaxRecord[] = existing.map((r) => ({
+    ...r,
+    companionPdfs: [...(r.companionPdfs || [])],
+  }))
+  const seen = new Set(merged.map(recordDedupKey))
+  const pdfCountBefore = merged.reduce((s, r) => s + (r.companionPdfs?.length || 0), 0)
+
+  let addedCount = 0
+  let skippedDupCount = 0
+  for (const rec of incoming) {
+    const key = recordDedupKey(rec)
+    if (seen.has(key)) {
+      skippedDupCount++
+      continue
+    }
+    seen.add(key)
+    merged.push({ ...rec, companionPdfs: [...(rec.companionPdfs || [])] })
+    addedCount++
+  }
+
+  const countBeforePdf = merged.length
+  if (incomingPdfs.length > 0) {
+    const existingPdfSigs = new Set(
+      merged.filter((r) => r.isPdfOnly).map((r) => `${r.oldName.toLowerCase()}::${r.file?.size ?? 0}`)
+    )
+    const freshPdfs = incomingPdfs.filter((p) => {
+      const sig = `${p.file.name.toLowerCase()}::${p.file.size}`
+      if (existingPdfSigs.has(sig)) {
+        skippedDupCount++
+        return false
+      }
+      return true
+    })
+    if (freshPdfs.length > 0) {
+      await attachCompanionPdfs(merged, freshPdfs)
+    }
+  }
+
+  const addedPdfOnlyCount = Math.max(0, merged.length - countBeforePdf)
+  const pdfCountAfter = merged.reduce((s, r) => s + (r.companionPdfs?.length || 0), 0)
+  const attachedPdfCount = Math.max(0, pdfCountAfter - pdfCountBefore)
+
+  resolveCollisions(merged)
+  return {
+    merged,
+    addedCount: addedCount + addedPdfOnlyCount,
+    skippedDupCount,
+    addedPdfOnlyCount,
+    attachedPdfCount,
   }
 }
 

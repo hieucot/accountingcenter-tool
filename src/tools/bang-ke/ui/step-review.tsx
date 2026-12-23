@@ -1,17 +1,18 @@
 import { useMemo, useState } from "react"
-import { AlertCircle, ArrowRight, Check, CheckCircle2, Info } from "lucide-react"
+import { AlertCircle, ArrowRight, Check, CheckCircle2, Info, Search, Utensils } from "lucide-react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { previousPeriodLabel } from "../engine/period"
-import type { Finding, PeriodOverride } from "../engine/types"
-import { fmtDateVN } from "../engine/utils"
+import type { DiningCandidate, Finding, PeriodOverride } from "../engine/types"
+import { fmtDateVN, fmtMoney } from "../engine/utils"
 import type { BangKeData, Computed } from "../state"
 import { ColumnMappingSection } from "./step-mapping"
 
@@ -268,6 +269,15 @@ export function StepReview({
             </CardContent>
           </Card>
 
+          {/* Khu vực B2: Rà soát gom hóa đơn ăn uống (Tiếp khách — Mua vào) */}
+          {computed?.purchase?.diningCandidates && computed.purchase.diningCandidates.length > 0 && (
+            <DiningMergeSection
+              candidates={computed.purchase.diningCandidates}
+              overrides={data.diningOverrides ?? {}}
+              onChange={(next) => update({ diningOverrides: next })}
+            />
+          )}
+
           {/* Khu vực C: Cảnh báo đối chiếu */}
           {!hasAnyInfo ? (
             <Card size="sm">
@@ -451,5 +461,196 @@ function ReplaceDecision({
         </span>
       )}
     </div>
+  )
+}
+
+function DiningMergeSection({
+  candidates,
+  overrides,
+  onChange,
+}: {
+  candidates: DiningCandidate[]
+  overrides: Record<string, boolean>
+  onChange: (next: Record<string, boolean>) => void
+}) {
+  const [tab, setTab] = useState<"suggested" | "all">("suggested")
+  const [query, setQuery] = useState("")
+  const [limit, setLimit] = useState(PAGE)
+
+  const isSelected = (c: DiningCandidate) =>
+    Object.prototype.hasOwnProperty.call(overrides, c.invKey) ? Boolean(overrides[c.invKey]) : c.suggested
+
+  const suggestedList = useMemo(() => candidates.filter((c) => c.suggested), [candidates])
+  const selectedCount = useMemo(() => candidates.filter(isSelected).length, [candidates, overrides])
+
+  const visibleList = useMemo(() => {
+    const base = tab === "suggested" ? suggestedList : candidates
+    const q = query.trim().toLowerCase()
+    if (!q) return base
+    return base.filter(
+      (c) =>
+        c.tenDoiTac.toLowerCase().includes(q) ||
+        String(c.soHD).toLowerCase().includes(q) ||
+        c.kyHieu.toLowerCase().includes(q) ||
+        c.sampleItems.some((item) => item.toLowerCase().includes(q)) ||
+        c.matchedKeywords.some((kw) => kw.toLowerCase().includes(q))
+    )
+  }, [tab, suggestedList, candidates, query])
+
+  const toggleOne = (c: DiningCandidate, checked: boolean) => {
+    const next = { ...overrides }
+    if (checked === c.suggested) delete next[c.invKey]
+    else next[c.invKey] = checked
+    onChange(next)
+  }
+
+  const selectAllSuggested = () => {
+    const next = { ...overrides }
+    for (const c of suggestedList) delete next[c.invKey]
+    onChange(next)
+  }
+
+  const clearAll = () => {
+    const next: Record<string, boolean> = {}
+    for (const c of candidates) {
+      if (c.suggested) next[c.invKey] = false
+    }
+    onChange(next)
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center gap-2">
+          <Utensils className="size-4 text-muted-foreground" />
+          <CardTitle>Gom hóa đơn ăn uống (Tiếp khách — Mua vào)</CardTitle>
+          <Badge variant={selectedCount > 0 ? "default" : "secondary"}>
+            Đang gom {selectedCount}/{candidates.length} HĐ
+          </Badge>
+        </div>
+        <CardDescription>
+          Tự chọn sẵn hóa đơn ăn uống theo tên người bán và tên hàng. Khi gom, các dòng cùng thuế suất sẽ gộp thành 1 dòng "Tiếp khách" (để trống ĐVT, SL, Đơn giá, Ghi chú).
+        </CardDescription>
+        <CardAction className="flex flex-wrap gap-2">
+          {suggestedList.length > 0 && (
+            <Button size="sm" variant="outline" onClick={selectAllSuggested}>
+              Chọn tất cả gợi ý ({suggestedList.length})
+            </Button>
+          )}
+          {selectedCount > 0 && (
+            <Button size="sm" variant="outline" onClick={clearAll}>
+              Bỏ chọn tất cả
+            </Button>
+          )}
+        </CardAction>
+      </CardHeader>
+
+      <CardContent className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Tabs
+            value={tab}
+            onValueChange={(v) => {
+              setTab(v as "suggested" | "all")
+              setLimit(PAGE)
+            }}
+          >
+            <TabsList>
+              <TabsTrigger value="suggested">
+                Gợi ý ăn uống
+                <Badge variant={suggestedList.length > 0 ? "default" : "secondary"}>{suggestedList.length}</Badge>
+              </TabsTrigger>
+              <TabsTrigger value="all">
+                Tất cả HĐ Mua vào
+                <Badge variant="secondary">{candidates.length}</Badge>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+
+          <div className="relative w-full sm:w-72">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              className="pl-8"
+              placeholder="Tìm nhà cung cấp, số HĐ, mặt hàng..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+        </div>
+
+        {visibleList.length === 0 ? (
+          <div className="rounded-md border border-dashed py-6 text-center text-sm text-muted-foreground">
+            {tab === "suggested"
+              ? "Không phát hiện hóa đơn ăn uống nào theo từ khóa. Bạn có thể chuyển sang tab Tất cả HĐ Mua vào để chọn thủ công."
+              : "Không tìm thấy hóa đơn phù hợp."}
+          </div>
+        ) : (
+          <>
+            <div className="overflow-hidden rounded-lg border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-12 text-center">Gom</TableHead>
+                    <TableHead className="w-40">Hóa đơn</TableHead>
+                    <TableHead className="w-28">Ngày</TableHead>
+                    <TableHead>Nhà cung cấp</TableHead>
+                    <TableHead>Mặt hàng gốc</TableHead>
+                    <TableHead className="w-32 text-right">Tiền hàng</TableHead>
+                    <TableHead className="w-28 text-right">Thuế GTGT</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {visibleList.slice(0, limit).map((c) => {
+                    const checked = isSelected(c)
+                    return (
+                      <TableRow key={c.invKey}>
+                        <TableCell className="text-center">
+                          <div className="flex justify-center">
+                            <Checkbox
+                              checked={checked}
+                              onCheckedChange={(v) => toggleOne(c, Boolean(v))}
+                              aria-label={`Gom hóa đơn ${c.kyHieu} ${c.soHD}`}
+                            />
+                          </div>
+                        </TableCell>
+                        <TableCell className="font-medium tabular-nums">
+                          {c.kyHieu ? `${c.kyHieu} / ${c.soHD}` : String(c.soHD)}
+                          <div className="text-xs font-normal text-muted-foreground">{c.lineCount} dòng gốc</div>
+                        </TableCell>
+                        <TableCell className="tabular-nums">{fmtDateVN(c.ngay) || "—"}</TableCell>
+                        <TableCell className="max-w-60 whitespace-normal">
+                          <div className="font-medium">{c.tenDoiTac || "—"}</div>
+                          {c.matchedKeywords.length > 0 && (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {c.matchedKeywords.map((kw) => (
+                                <Badge key={kw} variant="secondary" className="text-xs font-normal">
+                                  {kw}
+                                </Badge>
+                              ))}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="max-w-72 whitespace-normal text-xs text-muted-foreground">
+                          {c.sampleItems.length > 0 ? c.sampleItems.join("; ") : "—"}
+                          {c.lineCount > c.sampleItems.length ? ` (+${c.lineCount - c.sampleItems.length} dòng)` : ""}
+                        </TableCell>
+                        <TableCell className="text-right font-medium tabular-nums">{fmtMoney(c.totalTH)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{fmtMoney(c.totalTax)}</TableCell>
+                      </TableRow>
+                    )
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+            {visibleList.length > limit && (
+              <div className="pt-2 text-center">
+                <Button variant="outline" size="sm" onClick={() => setLimit(limit + PAGE)}>
+                  Hiện thêm ({visibleList.length - limit} hóa đơn)
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
   )
 }

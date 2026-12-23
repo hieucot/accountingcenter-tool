@@ -29,6 +29,7 @@ export interface BangKeData {
   hkdConfig: HkdConfig
   catOverrides: Record<string, string>
   overrides: { sales: Record<string, PeriodOverride>; purchase: Record<string, PeriodOverride> }
+  diningOverrides?: Record<string, boolean>
   step: number
 }
 
@@ -51,6 +52,7 @@ export function newBangKe(): BangKeData {
     hkdConfig: DEFAULT_HKD_CONFIG,
     catOverrides: {},
     overrides: { sales: {}, purchase: {} },
+    diningOverrides: {},
     step: 0,
   }
 }
@@ -79,6 +81,7 @@ export function compute(d: BangKeData): Computed {
       out.purchase = processVatLedger(d.purchase, {
         isCompany: d.mode === "company", direction: "purchase",
         period: d.mode === "company" ? d.period : undefined, overrides: d.overrides.purchase,
+        diningOverrides: d.diningOverrides,
       })
     }
   } catch (e) {
@@ -92,7 +95,7 @@ export function useComputed(d: BangKeData, enabled: boolean): Computed | null {
   return useMemo(
     () => (enabled ? compute(d) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enabled, d.mode, d.period, d.sales, d.purchase, d.masp, d.hkdConfig, d.catOverrides, d.overrides]
+    [enabled, d.mode, d.period, d.sales, d.purchase, d.masp, d.hkdConfig, d.catOverrides, d.overrides, d.diningOverrides]
   )
 }
 

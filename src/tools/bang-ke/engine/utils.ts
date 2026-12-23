@@ -36,3 +36,13 @@ export function fmtDateVN(d: unknown) {
 
 export const str = (v: Cell | undefined) => (v === null || v === undefined ? "" : String(v).trim())
 export const num = (v: Cell | undefined) => Number(v) || 0
+
+/** Chuẩn hóa Số hóa đơn sang kiểu number nếu chỉ gồm chữ số (vd "0004441" -> 4441); giữ string nếu có chữ cái. */
+export function parseSoHD(v: Cell | undefined): number | string {
+  if (typeof v === "number" && Number.isFinite(v)) return Math.trunc(v)
+  if (v === null || v === undefined || typeof v === "boolean") return ""
+  const s = String(v).trim()
+  if (!s) return ""
+  if (/^\d+$/.test(s)) return Number(s)
+  return s
+}

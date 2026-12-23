@@ -3,6 +3,7 @@ import type {
   Adjustment,
   Cell,
   DetailRow,
+  DiningCandidate,
   Direction,
   Finding,
   LedgerFile,
@@ -11,7 +12,46 @@ import type {
   ReconRow,
   VatResult,
 } from "./types"
-import { fmtDateVN, isValidDate, roundHalfUp, str, toUTCDate } from "./utils"
+import { fmtDateVN, isValidDate, norm, parseSoHD, roundHalfUp, str, toUTCDate } from "./utils"
+
+const SELLER_DINING_KEYWORDS: Array<{ label: string; pattern: RegExp }> = [
+  { label: "nhà hàng", pattern: /nhà hàng|nha hang|restaurant|bistro/i },
+  { label: "quán ăn", pattern: /quán ăn|quan an|quán nhậu|quan nhau|ăn uống|an uong/i },
+  { label: "ẩm thực", pattern: /ẩm thực|am thuc/i },
+  { label: "cà phê", pattern: /cà phê|ca phe|coffee|(?:^|[\s,.;:(\/-])cafe(?:$|[\s,.;:)\/-])/i },
+  { label: "trà sữa", pattern: /trà sữa|tra sua|trà chanh|tra chanh/i },
+  { label: "buffet/lẩu/nướng", pattern: /buffet|lẩu|nướng|bbq|sushi|pizza|dimsum|hải sản|hai san/i },
+  { label: "bánh/bakery", pattern: /tiệm bánh|tiem banh|bánh ngọt|banh ngot|bakery/i },
+  { label: "karaoke/bar", pattern: /karaoke|lounge|(?:^|[\s,.;:(\/-])(?:bar|pub)(?:$|[\s,.;:)\/-])/i },
+  { label: "tiệc/catering", pattern: /tiệc cưới|tiec cuoi|catering|dịch vụ ăn|dich vu an/i },
+  { label: "khách sạn/resort", pattern: /khách sạn|khach san|hotel|resort/i },
+]
+
+const ITEM_DINING_KEYWORDS: Array<{ label: string; pattern: RegExp }> = [
+  { label: "tiếp khách", pattern: /tiếp khách|tiep khach/i },
+  { label: "ăn uống", pattern: /ăn uống|an uong|đồ ăn|thức ăn|đồ uống|thức uống|suất ăn|phần ăn|bữa ăn|tiệc/i },
+  { label: "cà phê/trà", pattern: /cà phê|ca phe|coffee|(?:^|[\s,.;:(\/-])cafe(?:$|[\s,.;:)\/-])|trà sữa|nước ép|sinh tố|nước ngọt|nước suối/i },
+  { label: "bia/rượu", pattern: /(?:^|[\s,.;:(\/-])bia(?:$|[\s,.;:)\/-])|rượu|cocktail|heineken|tiger|strongbow|saigon special|coca|pepsi|7up|sprite/i },
+  { label: "món ăn", pattern: /lẩu|nướng|phở|bún|hủ tiếu|cơm |gỏi |salad|tráng miệng|hải sản|pizza|sushi|bánh mì|bánh kem|súp |canh /i },
+]
+
+/** Nhận diện từ khóa ăn uống / tiếp khách trên cả Tên người bán và Tên hàng hóa/dịch vụ. */
+export function detectDiningKeywords(tenDoiTac: string, itemNames: string[]): string[] {
+  const matched = new Set<string>()
+  const sellerText = (tenDoiTac || "").trim()
+  if (sellerText) {
+    for (const kw of SELLER_DINING_KEYWORDS) {
+      if (kw.pattern.test(sellerText)) matched.add(kw.label)
+    }
+  }
+  const joinedItems = itemNames.filter(Boolean).join(" | ")
+  if (joinedItems) {
+    for (const kw of ITEM_DINING_KEYWORDS) {
+      if (kw.pattern.test(joinedItems)) matched.add(kw.label)
+    }
+  }
+  return Array.from(matched)
+}
 
 export function parseTaxRate(v: Cell | undefined): { label: string | number; rate: number } {
   if (v === null || v === undefined || String(v).trim() === "") return { label: "KCT", rate: 0 }
@@ -61,6 +101,10 @@ function extractRelatedRef(inv: InvRef) {
       if (sm) relSoHD = sm[1]
     }
   }
+  if (relSoHD) {
+    const parsed = parseSoHD(relSoHD)
+    relSoHD = parsed === "" ? "" : String(parsed)
+  }
   return { relDate, relKyHieu, relSoHD }
 }
 
@@ -69,6 +113,7 @@ export interface VatOptions {
   direction: Direction
   period?: Period
   overrides?: Record<string, PeriodOverride>
+  diningOverrides?: Record<string, boolean>
 }
 
 interface Item {
@@ -90,6 +135,7 @@ interface Item {
 export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult {
   const { isCompany, direction } = opts
   const overrides = opts.overrides ?? {}
+  const diningOverrides = opts.diningOverrides ?? {}
   const period = isCompany ? opts.period : undefined
   if (isCompany && !period) throw new Error("Chế độ Công ty cần chọn kỳ kê khai")
   const { rawRows, headerRowIdx, mapping: m } = file
@@ -107,10 +153,11 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
     const kyHieu = str(val(r, "kyHieu"))
     const soHD = val(r, "soHD")
     if (!kyHieu && !str(soHD)) return
-    const invKey = `${kyHieu}||${soHD}`
+    const soHDNorm = parseSoHD(soHD)
+    if ((m.soHD ?? -1) >= 0 && typeof soHDNorm === "number") r[m.soHD] = soHDNorm
+    const invKey = `${kyHieu}||${soHDNorm}`
     if (!invoices.has(invKey)) {
       const ngayLQRaw = val(r, "ngayLQ")
-      const soHDNorm = typeof soHD === "boolean" ? String(soHD) : (soHD ?? "")
       const inv: InvRef = {
         invKey, kyHieu, soHD: soHDNorm, ngay: toUTCDate(val(r, "ngay")),
         tenDoiTac: str(val(r, "tenDoiTac")), mstDoiTac: str(val(r, "mstDoiTac")),
@@ -120,7 +167,7 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
         hdTienHang: null, hdTienThue: null, hdThanhToan: null, rows: [],
       }
       invoices.set(invKey, inv)
-      const soStr = str(soHD)
+      const soStr = soHDNorm === "" ? "" : String(soHDNorm)
       if (soStr) {
         if (!byNoLookup.has(soStr)) byNoLookup.set(soStr, [])
         byNoLookup.get(soStr)!.push(inv)
@@ -192,6 +239,7 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
   const reconRows: ReconRow[] = []
   const findings: Finding[] = []
   const adjustments: Adjustment[] = []
+  const diningCandidates: DiningCandidate[] = []
   const sums = { rawTH: 0, rawTax: 0, outTH: 0, outTax: 0, origTH: 0, origTax: 0, hdTH: 0, hdTax: 0, hdPay: 0 }
   const counts = { replaced: 0, replacing: 0, outOfPeriod: 0, unknownRel: 0, mismatch: 0 }
 
@@ -440,17 +488,70 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
     }
 
     let invOutTH = 0, invOutTax = 0
-    for (const it of items) {
-      invOutTH += it.tt
-      invOutTax += it.tax
-      const row: DetailRow = {
-        kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenKH: inv.tenDoiTac, mst: inv.mstDoiTac,
-        tenHang: it.tenHang, dvt: it.dvt, sl: it.sl, donGia: it.donGia, tt: it.tt, tsLabel: it.tsLabel, tax: it.tax,
-        ghiChu: it.notes.join(" | "),
-        origPeriod: relInfo.targetPeriodLabel || "Kỳ trước",
+    let mergeAsDining = false
+    if (direction === "purchase" && items.length > 0) {
+      const matchedKeywords = detectDiningKeywords(inv.tenDoiTac, items.map((it) => it.tenHang))
+      const suggested = matchedKeywords.length > 0
+      const candTH = items.reduce((s, it) => s + it.tt, 0)
+      const candTax = items.reduce((s, it) => s + it.tax, 0)
+      diningCandidates.push({
+        invKey: inv.invKey,
+        kyHieu: inv.kyHieu,
+        soHD: inv.soHD ?? "",
+        ngay: inv.ngay,
+        tenDoiTac: inv.tenDoiTac,
+        mstDoiTac: inv.mstDoiTac,
+        lineCount: items.length,
+        totalTH: candTH,
+        totalTax: candTax,
+        sampleItems: items.map((it) => it.tenHang).filter(Boolean).slice(0, 4),
+        matchedKeywords,
+        suggested,
+      })
+      mergeAsDining = Object.prototype.hasOwnProperty.call(diningOverrides, inv.invKey)
+        ? Boolean(diningOverrides[inv.invKey])
+        : suggested
+    }
+
+    if (mergeAsDining) {
+      // Gom theo từng mức thuế suất thành dòng "Tiếp khách" (để trống ĐVT, SL, Đơn giá, Ghi chú)
+      const byRate = new Map<string, { tsLabel: string | number; tt: number; tax: number }>()
+      for (const it of items) {
+        const rk = typeof it.tsLabel === "number" ? `n:${it.tsLabel}` : `s:${norm(it.tsLabel)}`
+        const grp = byRate.get(rk)
+        if (grp) {
+          grp.tt += it.tt
+          grp.tax += it.tax
+        } else {
+          byRate.set(rk, { tsLabel: it.tsLabel, tt: it.tt, tax: it.tax })
+        }
       }
-      if (toOrigSheet) origPeriodRows.push(row)
-      else detailRows.push(row)
+      for (const grp of byRate.values()) {
+        invOutTH += grp.tt
+        invOutTax += grp.tax
+        const row: DetailRow = {
+          kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenKH: inv.tenDoiTac, mst: inv.mstDoiTac,
+          tenHang: "Tiếp khách", dvt: "", sl: "", donGia: "", tt: grp.tt, tsLabel: grp.tsLabel, tax: grp.tax,
+          ghiChu: "",
+          origPeriod: relInfo.targetPeriodLabel || "Kỳ trước",
+        }
+        if (toOrigSheet) origPeriodRows.push(row)
+        else detailRows.push(row)
+      }
+      adj(inv, "Gom tiếp khách", invOutTH, `Gom ${items.length} dòng → ${byRate.size} dòng Tiếp khách`)
+    } else {
+      for (const it of items) {
+        invOutTH += it.tt
+        invOutTax += it.tax
+        const row: DetailRow = {
+          kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenKH: inv.tenDoiTac, mst: inv.mstDoiTac,
+          tenHang: it.tenHang, dvt: it.dvt, sl: it.sl, donGia: it.donGia, tt: it.tt, tsLabel: it.tsLabel, tax: it.tax,
+          ghiChu: it.notes.join(" | "),
+          origPeriod: relInfo.targetPeriodLabel || "Kỳ trước",
+        }
+        if (toOrigSheet) origPeriodRows.push(row)
+        else detailRows.push(row)
+      }
     }
     if (toOrigSheet && direction === "sales") {
       // Bán ra: hóa đơn thay thế khác kỳ vẫn ghi nhận số hóa đơn trên bảng kê kỳ hiện tại nhưng không kê số tiền (0đ) và ghi chú trạng thái
@@ -500,6 +601,7 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
   return {
     direction, isCompany, periodLabel: period ? periodLabel(period) : "HKD",
     detailRows, origPeriodRows, reconRows, processedRawRows, sums, counts, findings, adjustments,
+    diningCandidates: direction === "purchase" ? diningCandidates : undefined,
   }
 }
 

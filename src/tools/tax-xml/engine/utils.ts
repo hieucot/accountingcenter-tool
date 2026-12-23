@@ -103,6 +103,24 @@ export function normalizeDateStr(str: string, fallbackDate?: number): string {
   return "KhongRoNgay"
 }
 
+/** Định dạng chuỗi ngày YYYY-MM-DD (hoặc DD/MM/YYYY) sang DD/MM/YYYY để hiển thị. */
+export function formatDateVN(dateStr: string): string {
+  const s = String(dateStr || "").trim()
+  if (!s || s === "KhongRoNgay") return s
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`
+  const vn = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/)
+  if (vn) return `${vn[1].padStart(2, "0")}/${vn[2].padStart(2, "0")}/${vn[3]}`
+  return s
+}
+
+/** Chuyển chuỗi YYYY-MM-DD sang đối tượng Date UTC để xuất ô ngày chuẩn trong Excel. */
+export function isoToUtcDate(dateStr: string): Date | null {
+  const m = String(dateStr || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!m) return null
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
+}
+
 export function getStem(filename: string): string {
   const idx = filename.lastIndexOf(".")
   return idx > 0 ? filename.slice(0, idx) : filename

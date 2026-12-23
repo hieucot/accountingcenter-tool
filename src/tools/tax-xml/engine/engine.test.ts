@@ -20,13 +20,14 @@ import {
   detectNotificationType,
   detectYearAndPeriod,
   hasDigitalSignature,
+  mergeTaxRecords,
   parseGntXml,
   parsePeriodFromText,
   parseSubmitStatusFromText,
   parseToKhaiXml,
 } from "./parser"
 import type { TaxRecord } from "./types"
-import { formatShortAmount, numberToVietnameseWords } from "./utils"
+import { formatDateVN, formatShortAmount, numberToVietnameseWords } from "./utils"
 
 describe("tax-xml helpers & parsers", () => {
   it("formatShortAmount định dạng tiền tắt chuẩn", () => {
@@ -409,7 +410,8 @@ describe("tax-xml helpers & parsers", () => {
     await wb.xlsx.load(res.buffer)
     expect(wb.worksheets.map((w) => w.name)).toEqual(["Tổng hợp", "Chi tiết GNT"])
     const wsDetail = wb.getWorksheet("Chi tiết GNT")!
-    expect(wsDetail.getCell("C2").value).toBe("2025-03-20")
+    expect(wsDetail.getCell("C2").value).toEqual(new Date(Date.UTC(2025, 2, 20)))
+    expect(wsDetail.getCell("C2").numFmt).toBe("dd/mm/yyyy")
     expect(wsDetail.getCell("I2").value).toBe(20_000_000)
     expect(wsDetail.getCell("I3").value).toBe(10_000_000)
     expect(wsDetail.getCell("I4").value).toBe(5_000_000)
@@ -642,5 +644,39 @@ describe("tax-xml helpers & parsers", () => {
     const wsDet = wb.getWorksheet("Chi tiết GNT")!
     const statuses = [wsDet.getCell("M2").value, wsDet.getCell("M3").value].sort()
     expect(statuses).toEqual(["Không thành công", "Thành công"])
+    // Kiểm tra cột Ngày nộp xuất chuẩn Date với numFmt dd/mm/yyyy và summary hiển thị DD/MM/YYYY
+    expect(okRes.summary).toContain("10/04/2026")
+    expect(wsDet.getCell("C2").numFmt).toBe("dd/mm/yyyy")
+  })
+
+  it("formatDateVN chuyển YYYY-MM-DD sang DD/MM/YYYY và mergeTaxRecords thêm tiếp + chống trùng", async () => {
+    expect(formatDateVN("2026-10-25")).toBe("25/10/2026")
+    expect(formatDateVN("05/04/2026")).toBe("05/04/2026")
+
+    const mkRec = (id: string, oldName: string, newName: string, rawXml: string): TaxRecord => ({
+      id,
+      relPath: oldName,
+      oldName,
+      newName,
+      category: "TK",
+      status: "DOI_TEN",
+      note: "",
+      summary: "2026 Q4 | 01-GTGT | ChinhThuc",
+      meta: {},
+      checked: true,
+      rawXml,
+      companionPdfs: [],
+    })
+
+    const existing = [mkRec("1", "a.xml", "2026_Q4_01-GTGT.xml", "<xml>1</xml>")]
+    const incoming = [
+      mkRec("2", "a_dup.xml", "2026_Q4_01-GTGT.xml", "<xml>1</xml>"), // trùng nội dung XML
+      mkRec("3", "b.xml", "2026_Q4_01-GTGT.xml", "<xml>2</xml>"), // mới nhưng trùng tên đầu ra
+    ]
+    const res = await mergeTaxRecords(existing, incoming)
+    expect(res.addedCount).toBe(1)
+    expect(res.skippedDupCount).toBe(1)
+    expect(res.merged).toHaveLength(2)
+    expect(res.merged[0].newName).not.toBe(res.merged[1].newName)
   })
 })

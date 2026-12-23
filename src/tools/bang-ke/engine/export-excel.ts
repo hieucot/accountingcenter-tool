@@ -52,6 +52,7 @@ export async function buildHkdWorkbook(res: HkdResult, masp: MaspData, log: LogR
       : ""
     const row = wsDetail.addRow([d.kyHieu, d.soHD, d.ngay, d.khachHang, d.mst, d.tenHang, d.dvt, d.sl, dg, d.thanhTien, mn, d.ghiChu])
     row.font = baseFont
+    if (typeof d.soHD === "number") row.getCell(2).numFmt = "0"
     row.getCell(3).numFmt = "dd/mm/yyyy"
     row.getCell(8).numFmt = "#,##0.##"
     row.getCell(9).numFmt = "#,##0.##"
@@ -128,6 +129,7 @@ export async function buildHkdWorkbook(res: HkdResult, masp: MaspData, log: LogR
   for (const r of reconRows) {
     const row = wsRecon.addRow([r.kyHieu, r.soHD, r.ngay, r.tinhChat, r.rawTotal, r.outTotal, r.diff, r.status])
     row.font = baseFont
+    if (typeof r.soHD === "number") row.getCell(2).numFmt = "0"
     row.getCell(3).numFmt = "dd/mm/yyyy"
     ;[5, 6, 7].forEach((c) => (row.getCell(c).numFmt = "#,##0"))
   }
@@ -163,9 +165,10 @@ export async function buildVatWorkbook(res: VatResult, hdr: string[], log: LogRo
     const invKey = `${d.kyHieu}||${d.soHD}`
     if (errorInvKeys.has(invKey)) row.eachCell((c) => (c.fill = errorFill))
     else if (warnInvKeys.has(invKey)) row.eachCell((c) => (c.fill = warnFill))
+    if (typeof d.soHD === "number") row.getCell(2).numFmt = "0"
     row.getCell(3).numFmt = "dd/mm/yyyy"
-    row.getCell(8).numFmt = "#,##0.##"
-    row.getCell(9).numFmt = "#,##0.##"
+    if (typeof d.sl === "number") row.getCell(8).numFmt = "#,##0.##"
+    if (typeof d.donGia === "number") row.getCell(9).numFmt = "#,##0.##"
     row.getCell(10).numFmt = "#,##0"
     if (typeof d.tsLabel === "number") row.getCell(11).numFmt = "0%"
     row.getCell(12).numFmt = "#,##0"
@@ -186,9 +189,10 @@ export async function buildVatWorkbook(res: VatResult, hdr: string[], log: LogRo
         { formula: `K${rIdx}+M${rIdx}`, result: d.tt + d.tax }, d.ghiChu,
       ])
       row.font = baseFont
+      if (typeof d.soHD === "number") row.getCell(3).numFmt = "0"
       row.getCell(4).numFmt = "dd/mm/yyyy"
-      row.getCell(9).numFmt = "#,##0.##"
-      row.getCell(10).numFmt = "#,##0.##"
+      if (typeof d.sl === "number") row.getCell(9).numFmt = "#,##0.##"
+      if (typeof d.donGia === "number") row.getCell(10).numFmt = "#,##0.##"
       row.getCell(11).numFmt = "#,##0"
       if (typeof d.tsLabel === "number") row.getCell(12).numFmt = "0%"
       row.getCell(13).numFmt = "#,##0"
@@ -260,6 +264,7 @@ export async function buildVatWorkbook(res: VatResult, hdr: string[], log: LogRo
     const invKey = `${r.kyHieu}||${r.soHD}`
     if (errorInvKeys.has(invKey) || r.diffTH !== 0 || r.diffTax !== 0 || r.diffPay !== 0) row.eachCell((c) => (c.fill = errorFill))
     else if (warnInvKeys.has(invKey)) row.eachCell((c) => (c.fill = warnFill))
+    if (typeof r.soHD === "number") row.getCell(2).numFmt = "0"
     row.getCell(3).numFmt = "dd/mm/yyyy"
     fmt(row, [6, 7, 8, 9, 10, 11, 12, 13, 14])
   }

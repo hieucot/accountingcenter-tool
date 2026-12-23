@@ -78,11 +78,10 @@ export const TOOLS: ToolDefinition[] = [
     id: "ledger-reconcile",
     name: "Đối chiếu Sổ sách — Tờ khai",
     description:
-      "So khớp tự động các chỉ tiêu [23]–[36] giữa Bảng kê hóa đơn và tờ khai XML 01/GTGT.",
+      "Đối chiếu bảng kê hóa đơn theo kỳ hoặc cả năm với tờ khai 01/GTGT (XML / Excel tổng hợp) và chỉ ra hóa đơn gây lệch.",
     version: "1.0.0",
     category: "tax",
     status: "active",
-    disabled: true,
     icon: Scale,
     component: lazy(() => import("@/tools/ledger-reconcile")),
   },

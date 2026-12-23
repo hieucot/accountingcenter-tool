@@ -13,7 +13,7 @@ import type {
   ProductStat,
   RawRows,
 } from "./types"
-import { isValidDate, norm, roundHalfUp, str, toUTCDate } from "./utils"
+import { isValidDate, norm, parseSoHD, roundHalfUp, str, toUTCDate } from "./utils"
 
 export const CAT_INFO: Record<string, { name: string; rate: number | null }> = {
   TM: { name: "Thương mại (phân phối, bán lẻ hàng hóa)", rate: 0.01 },
@@ -121,7 +121,8 @@ export function processHkdSales(file: LedgerFile, opts: HkdOptions): HkdResult {
     const maHD = str(val(r, "maHD"))
     const soHDRaw = val(r, "soHD")
     if (!kyHieu && !maHD && (soHDRaw === null || soHDRaw === "")) continue
-    const soHD = soHDRaw !== null && soHDRaw !== "" ? soHDRaw : 0
+    const parsedSoHD = parseSoHD(soHDRaw)
+    const soHD = parsedSoHD !== "" ? parsedSoHD : 0
     const invKey = soHD === 0 || soHD === "0" ? `${kyHieu}||${maHD || i}||0` : `${kyHieu}||${soHD}`
     const thanhTien = Number(val(r, "thanhTien")) || 0
     if (!invoices.has(invKey)) {

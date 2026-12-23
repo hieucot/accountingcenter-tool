@@ -80,8 +80,8 @@ export interface DetailRow {
   mst: string
   tenHang: string
   dvt: string
-  sl: number
-  donGia: number
+  sl: number | ""
+  donGia: number | ""
   tt: number
   tsLabel: string | number
   tax: number
@@ -118,6 +118,21 @@ export interface VatSums {
   hdPay: number
 }
 
+export interface DiningCandidate {
+  invKey: string
+  kyHieu: string
+  soHD: string | number
+  ngay: Date | string
+  tenDoiTac: string
+  mstDoiTac: string
+  lineCount: number
+  totalTH: number
+  totalTax: number
+  sampleItems: string[]
+  matchedKeywords: string[]
+  suggested: boolean
+}
+
 export interface VatResult {
   direction: Direction
   isCompany: boolean
@@ -130,6 +145,7 @@ export interface VatResult {
   counts: { replaced: number; replacing: number; outOfPeriod: number; unknownRel: number; mismatch: number }
   findings: Finding[]
   adjustments: Adjustment[]
+  diningCandidates?: DiningCandidate[]
 }
 
 // ---- HKD ----

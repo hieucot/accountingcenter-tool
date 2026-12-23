@@ -1,4 +1,4 @@
-import { Eye, FileText } from "lucide-react"
+import { Eye, FileText, Trash2 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -44,6 +44,10 @@ const GNT_STATUS_BADGE: Record<
   },
 }
 
+function formatSummaryDatesVN(summary: string): string {
+  return String(summary || "").replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, "$3/$2/$1")
+}
+
 export function TaxTable({
   records,
   allChecked,
@@ -51,6 +55,7 @@ export function TaxTable({
   onToggleRow,
   onChangeName,
   onPreview,
+  onRemove,
 }: {
   records: TaxRecord[]
   allChecked: boolean
@@ -58,6 +63,7 @@ export function TaxTable({
   onToggleRow: (id: string, checked: boolean) => void
   onChangeName: (id: string, newName: string) => void
   onPreview: (rec: TaxRecord) => void
+  onRemove: (id: string) => void
 }) {
   const { sorted, sort, toggle } = useSort(records, TAX_SORT)
   const head = { sort, onToggle: toggle }
@@ -73,7 +79,7 @@ export function TaxTable({
           <TableHead className="min-w-72">Tên mới đề xuất (có thể sửa tay)</TableHead>
           <SortableHead label="Thông tin trích xuất" sortKey="summary" {...head} />
           <SortableHead label="Trạng thái" sortKey="status" className="w-36" {...head} />
-          <TableHead className="w-28 text-right">Thao tác</TableHead>
+          <TableHead className="w-32 text-right">Thao tác</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -124,7 +130,7 @@ export function TaxTable({
                 )}
               </TableCell>
               <TableCell className="max-w-64 whitespace-normal text-muted-foreground">
-                {rec.summary}
+                {formatSummaryDatesVN(rec.summary)}
                 {rec.meta?.mst && (
                   <div className="mt-1 text-xs">
                     <CopyText value={String(rec.meta.mst)} label="MST">
@@ -142,16 +148,28 @@ export function TaxTable({
                     </Badge>
                   )}
                   {rec.category === "GNT" && rec.meta?.gntStatus === "KHONG_THANH_CONG" && gntNote && (
-                    <span className="max-w-44 text-[11px] leading-snug text-destructive">{gntNote}</span>
+                    <span className="max-w-44 text-xs leading-snug text-destructive">{gntNote}</span>
                   )}
                 </div>
               </TableCell>
               <TableCell className="text-right">
-                {rec.category !== "ERR" && (
-                  <Button size="sm" variant="outline" onClick={() => onPreview(rec)}>
-                    <Eye /> Xem
+                <div className="inline-flex items-center justify-end gap-1">
+                  {rec.category !== "ERR" && (
+                    <Button size="sm" variant="outline" onClick={() => onPreview(rec)}>
+                      <Eye /> Xem
+                    </Button>
+                  )}
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    className="text-muted-foreground hover:text-destructive"
+                    title="Xóa file khỏi hồ sơ"
+                    aria-label={`Xóa ${rec.oldName} khỏi hồ sơ`}
+                    onClick={() => onRemove(rec.id)}
+                  >
+                    <Trash2 className="size-4" />
                   </Button>
-                )}
+                </div>
               </TableCell>
             </TableRow>
           )

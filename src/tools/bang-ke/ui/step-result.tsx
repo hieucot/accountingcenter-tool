@@ -914,7 +914,7 @@ const VAT_DETAIL_SORT: SortAccessors<VatDetailRow> = {
   ngay: (d) => dateSortKey(d.ngay),
   tenKH: (d) => d.tenKH,
   tenHang: (d) => d.tenHang,
-  sl: (d) => d.sl,
+  sl: (d) => (typeof d.sl === "number" ? d.sl : -1),
   tt: (d) => d.tt,
   tax: (d) => d.tax,
   ghiChu: (d) => d.ghiChu,
@@ -1121,7 +1121,7 @@ function VatDetailTable({
                 <TableCell className="max-w-60 truncate" title={d.tenHang}>
                   {d.tenHang || "—"}
                 </TableCell>
-                <TableCell className="text-right tabular-nums">{d.sl.toLocaleString("vi-VN")}</TableCell>
+                <TableCell className="text-right tabular-nums">{typeof d.sl === "number" ? d.sl.toLocaleString("vi-VN") : "—"}</TableCell>
                 <TableCell className="text-right tabular-nums">{money(d.tt)}</TableCell>
                 <TableCell className="text-right tabular-nums">
                   {typeof d.tsLabel === "number" ? `${Math.round(d.tsLabel * 100)}%` : d.tsLabel || "—"}

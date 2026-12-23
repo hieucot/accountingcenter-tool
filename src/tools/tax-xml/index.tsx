@@ -49,8 +49,8 @@ import {
 import { allocateUniqueArchivePath, getArchiveDir } from "./engine/organize"
 import {
   analyzeXmlFile,
-  attachCompanionPdfs,
   hasPendingRename,
+  mergeTaxRecords,
   resolveCollisions,
   scanDirectory,
 } from "./engine/parser"
@@ -151,16 +151,23 @@ export default function TaxXmlTool() {
       for (const item of xmls) {
         analyzed.push(await analyzeXmlFile(item.file, item.handle, item.parentDirHandle, item.relPath))
       }
-      await attachCompanionPdfs(analyzed, pdfs)
-      resolveCollisions(analyzed)
-      setRecords(analyzed)
-      setFolderLabel(`Thư mục: ${dirHandle.name}`)
+      const hadExisting = records.length > 0
+      const { merged, addedCount, skippedDupCount, attachedPdfCount } = await mergeTaxRecords(records, analyzed, pdfs)
+      setRecords(merged)
+      setFolderLabel(hadExisting ? `Nhiều nguồn (${merged.length} hồ sơ)` : `Thư mục: ${dirHandle.name}`)
       setDirty(true)
-      const totalPdf = analyzed.reduce((s, r) => s + (r.companionPdfs?.length || 0), 0)
-      const tbCount = analyzed.filter((r) => r.category === "TB").length
-      toast.success(
-        `Đã quét ${analyzed.length} hồ sơ${tbCount ? ` (gồm ${tbCount} Thông báo)` : ""}${totalPdf ? ` và ${totalPdf} PDF đi kèm` : ""} từ "${dirHandle.name}".`
-      )
+      if (hadExisting) {
+        const parts: string[] = []
+        if (addedCount > 0) parts.push(`Đã thêm ${addedCount} hồ sơ mới từ '${dirHandle.name}'`)
+        if (attachedPdfCount > 0) parts.push(`ghép thêm ${attachedPdfCount} PDF đi kèm`)
+        if (skippedDupCount > 0) parts.push(`bỏ qua ${skippedDupCount} file trùng`)
+        toast.success(parts.length ? `${parts.join(", ")}.` : `Không có hồ sơ mới nào từ '${dirHandle.name}'.`)
+      } else {
+        const tbCount = merged.filter((r) => r.category === "TB").length
+        toast.success(
+          `Đã quét ${merged.length} hồ sơ${tbCount ? ` (gồm ${tbCount} Thông báo)` : ""}${attachedPdfCount ? ` và ${attachedPdfCount} PDF đi kèm` : ""} từ '${dirHandle.name}'.`
+        )
+      }
     } catch (err) {
       if ((err as Error).name !== "AbortError") toast.error("Lỗi mở thư mục: " + (err as Error).message)
     }
@@ -178,18 +185,25 @@ export default function TaxXmlTool() {
     }
     const analyzed: TaxRecord[] = []
     for (const f of xmlFiles) analyzed.push(await analyzeXmlFile(f, null, null, f.name))
-    await attachCompanionPdfs(analyzed, pdfItems)
-    resolveCollisions(analyzed)
-    setRecords(analyzed)
-    setFolderLabel("Chế độ file rời")
+    const hadExisting = records.length > 0
+    const { merged, addedCount, skippedDupCount, attachedPdfCount } = await mergeTaxRecords(records, analyzed, pdfItems)
+    setRecords(merged)
+    setFolderLabel(hadExisting ? `Nhiều nguồn (${merged.length} hồ sơ)` : "Chế độ file rời")
     setDirty(true)
-    const tbCount = analyzed.filter((r) => r.category === "TB").length
-    const totalPdf = analyzed.reduce((s, r) => s + (r.companionPdfs?.length || 0), 0)
-    if (!analyzed.length && pdfItems.length) {
+    if (addedCount === 0 && attachedPdfCount === 0 && skippedDupCount === 0 && pdfItems.length > 0) {
       toast.warning("Không nhận diện được Thông báo CQT trong các file PDF đã chọn (có thể là PDF scan ảnh không có lớp chữ).")
+      return
+    }
+    if (hadExisting) {
+      const parts: string[] = []
+      if (addedCount > 0) parts.push(`Đã thêm ${addedCount} hồ sơ mới`)
+      if (attachedPdfCount > 0) parts.push(`ghép thêm ${attachedPdfCount} PDF đi kèm`)
+      if (skippedDupCount > 0) parts.push(`bỏ qua ${skippedDupCount} file trùng`)
+      toast.success(parts.length ? `${parts.join(", ")}.` : "Tất cả file đã có sẵn trong hồ sơ.")
     } else {
+      const tbCount = merged.filter((r) => r.category === "TB").length
       toast.success(
-        `Đã tải ${analyzed.length} hồ sơ${tbCount ? ` (gồm ${tbCount} Thông báo)` : ""}${totalPdf ? ` và ${totalPdf} PDF đi kèm` : ""}.`
+        `Đã tải ${merged.length} hồ sơ${tbCount ? ` (gồm ${tbCount} Thông báo)` : ""}${attachedPdfCount ? ` và ${attachedPdfCount} PDF đi kèm` : ""}.`
       )
     }
   }
@@ -459,10 +473,10 @@ export default function TaxXmlTool() {
         actions={
           <>
             <Button onClick={handlePickDir}>
-              <FolderOpen /> Chọn thư mục
+              <FolderOpen /> {records.length > 0 ? "Thêm thư mục" : "Chọn thư mục"}
             </Button>
             <Button variant="outline" onClick={() => fileInputRef.current?.click()}>
-              <FileText /> Chọn file XML / PDF
+              <FileText /> {records.length > 0 ? "Thêm file XML / PDF" : "Chọn file XML / PDF"}
             </Button>
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -591,10 +605,10 @@ export default function TaxXmlTool() {
         <StatCard
           label="Giấy nộp thuế (GNT)"
           value={stats.gntCount}
-          hint={`Thành công: ${formatMoney(stats.gntSum)} đ${stats.gntFailed ? ` • ${stats.gntFailed} lỗi` : ""}${stats.gntUnconfirmed ? ` • ${stats.gntUnconfirmed} chưa XN` : ""}`}
+          hint={`Thành công: ${formatMoney(stats.gntSum)} đ${stats.gntFailed ? ` | ${stats.gntFailed} lỗi` : ""}${stats.gntUnconfirmed ? ` | ${stats.gntUnconfirmed} chưa XN` : ""}`}
           tone={stats.gntFailed > 0 ? "bad" : "default"}
         />
-        <StatCard label="Tờ khai & Thông báo" value={stats.tk} hint={`${stats.tkOnly} Tờ khai • ${stats.tb} Thông báo`} />
+        <StatCard label="Tờ khai & Thông báo" value={stats.tk} hint={`${stats.tkOnly} Tờ khai | ${stats.tb} Thông báo`} />
         <StatCard
           label="Cần đổi tên / Lỗi"
           value={stats.pending}
@@ -605,6 +619,7 @@ export default function TaxXmlTool() {
 
       {/* Main Workspace Card */}
       <Card
+        className={cn(dragOver && records.length > 0 && "ring-2 ring-primary/50")}
         onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
         onDragLeave={() => setDragOver(false)}
         onDrop={(e) => {
@@ -707,6 +722,15 @@ export default function TaxXmlTool() {
                   )
                 }
                 onPreview={(rec) => setPreviewRec(rec)}
+                onRemove={(id) => {
+                  const target = records.find((r) => r.id === id)
+                  updateRecords((prev) => {
+                    const next = prev.filter((r) => r.id !== id)
+                    resolveCollisions(next)
+                    return next
+                  })
+                  if (target) toast.success(`Đã xóa '${target.oldName}' khỏi hồ sơ.`)
+                }}
               />
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t p-4">
