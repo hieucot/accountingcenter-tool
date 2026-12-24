@@ -446,12 +446,69 @@ describe("bang-ke: soHD kiểu number & gom hóa đơn ăn uống Tiếp khách"
     expect(recon123.diffPay).toBe(0)
 
     // Khi người dùng bỏ tích HĐ 123 ở Bước 2 -> giữ nguyên 3 dòng hàng gốc
+    const cand123 = resDefault.diningCandidates?.find((c) => c.soHD === 123)!
     const resUnchecked = processVatLedger(purchFile, {
       isCompany: true,
       direction: "purchase",
       period,
-      diningOverrides: { "1C26TNH||123": false },
+      diningOverrides: { [cand123.invKey]: false },
     })
     expect(resUnchecked.detailRows.filter((r) => r.soHD === 123)).toHaveLength(3)
+  })
+
+  it("Mua vào: KHÔNG gom nhầm 2 hóa đơn trùng Ký hiệu + Số HĐ nhưng khác MST / Tên người bán", () => {
+    const purchFile = buildLedgerFile(
+      "mua-vao-trung-so-khac-ncc.xlsx",
+      [
+        ["Ký hiệu", "Số hóa đơn", "Ngày lập", "Tên người bán", "MST người bán", "Tên hàng", "Thành tiền", "Thuế suất", "Tiền thuế", "Tổng tiền chưa thuế", "Tổng tiền thuế", "Tổng tiền thanh toán"],
+        // NCC A: Nhà hàng — 1C26TAA số 12
+        ["1C26TAA", "00012", d(10, 10), "Nhà hàng Phố Biển", "0101111111", "Lẩu hải sản", 1000000, "10%", 100000, 1500000, 150000, 1650000],
+        // Dòng 2 cùng HĐ NCC A nhưng file gốc để trống MST/Tên người bán -> vẫn gom đúng vào NCC A
+        ["1C26TAA", "00012", d(10, 10), "", "", "Nước ngọt", 500000, "10%", 50000, 1500000, 150000, 1650000],
+        // NCC B: Văn phòng phẩm — CŨNG 1C26TAA số 12 nhưng khác MST & Tên người bán
+        ["1C26TAA", "00012", d(15, 10), "Công ty VPP Hồng Hà", "0302222222", "Giấy in A4", 800000, "8%", 64000, 800000, 64000, 864000],
+      ],
+      VAT_PURCH_SCHEMA
+    )
+
+    const res = processVatLedger(purchFile, { isCompany: true, direction: "purchase", period })
+
+    // Phải tách thành 2 hóa đơn độc lập trên bảng Đối chiếu
+    expect(res.reconRows).toHaveLength(2)
+    expect(res.reconRows[0]).toMatchObject({
+      kyHieu: "1C26TAA",
+      soHD: 12,
+      tenDoiTac: "Nhà hàng Phố Biển",
+      outTH: 1500000,
+      diffTH: 0,
+      diffTax: 0,
+      diffPay: 0,
+    })
+    expect(res.reconRows[1]).toMatchObject({
+      kyHieu: "1C26TAA",
+      soHD: 12,
+      tenDoiTac: "Công ty VPP Hồng Hà",
+      outTH: 800000,
+      diffTH: 0,
+      diffTax: 0,
+      diffPay: 0,
+    })
+
+    // NCC A được gom Tiếp khách (1 dòng 1.500.000), còn NCC B giữ nguyên "Giấy in A4" và đúng MST 0302222222
+    expect(res.detailRows).toHaveLength(2)
+    expect(res.detailRows[0]).toMatchObject({
+      mst: "0101111111",
+      tenKH: "Nhà hàng Phố Biển",
+      tenHang: "Tiếp khách",
+      tt: 1500000,
+      tax: 150000,
+    })
+    expect(res.detailRows[1]).toMatchObject({
+      mst: "0302222222",
+      tenKH: "Công ty VPP Hồng Hà",
+      tenHang: "Giấy in A4",
+      tt: 800000,
+      tax: 64000,
+    })
   })
 })

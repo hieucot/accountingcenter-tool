@@ -162,7 +162,7 @@ export async function buildVatWorkbook(res: VatResult, hdr: string[], log: LogRo
       { formula: `J${rIdx}+L${rIdx}`, result: d.tt + d.tax }, d.ghiChu,
     ])
     row.font = baseFont
-    const invKey = `${d.kyHieu}||${d.soHD}`
+    const invKey = d.invKey ?? `${d.kyHieu}||${d.soHD}`
     if (errorInvKeys.has(invKey)) row.eachCell((c) => (c.fill = errorFill))
     else if (warnInvKeys.has(invKey)) row.eachCell((c) => (c.fill = warnFill))
     if (typeof d.soHD === "number") row.getCell(2).numFmt = "0"
@@ -261,7 +261,7 @@ export async function buildVatWorkbook(res: VatResult, hdr: string[], log: LogRo
   for (const r of reconRows) {
     const row = wsRecon.addRow([r.kyHieu, r.soHD, r.ngay, r.tenDoiTac, r.trangThai, r.outTH, r.hdTH, r.diffTH, r.outTax, r.hdTax, r.diffTax, r.outPay, r.hdPay, r.diffPay])
     row.font = baseFont
-    const invKey = `${r.kyHieu}||${r.soHD}`
+    const invKey = r.invKey ?? `${r.kyHieu}||${r.soHD}`
     if (errorInvKeys.has(invKey) || r.diffTH !== 0 || r.diffTax !== 0 || r.diffPay !== 0) row.eachCell((c) => (c.fill = errorFill))
     else if (warnInvKeys.has(invKey)) row.eachCell((c) => (c.fill = warnFill))
     if (typeof r.soHD === "number") row.getCell(2).numFmt = "0"

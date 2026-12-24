@@ -144,9 +144,22 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
     return idx >= 0 && r[idx] !== null && r[idx] !== undefined ? r[idx] : null
   }
 
+  const sellerIdOf = (mstDoiTac: string, tenDoiTac: string) => {
+    const mstNorm = mstDoiTac.replace(/\s+/g, "").toUpperCase()
+    return mstNorm || norm(tenDoiTac)
+  }
+  const buildInvKey = (kyHieu: string, soHDNorm: string | number, mstDoiTac: string, tenDoiTac: string) => {
+    if (direction === "purchase") {
+      const sid = sellerIdOf(mstDoiTac, tenDoiTac)
+      if (sid) return `${sid}||${kyHieu}||${soHDNorm}`
+    }
+    return `${kyHieu}||${soHDNorm}`
+  }
+
   const processedRawRows = rawRows.slice(headerRowIdx + 1).map((r) => (r ? [...r] : []))
   const invoices = new Map<string, InvRef>()
   const byNoLookup = new Map<string, InvRef[]>()
+  let lastPurchase: { kyHieu: string; soHD: string | number; mst: string; ten: string } | null = null
 
   processedRawRows.forEach((r, idx) => {
     if (!r) return
@@ -155,12 +168,22 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
     if (!kyHieu && !str(soHD)) return
     const soHDNorm = parseSoHD(soHD)
     if ((m.soHD ?? -1) >= 0 && typeof soHDNorm === "number") r[m.soHD] = soHDNorm
-    const invKey = `${kyHieu}||${soHDNorm}`
+    let tenDoiTac = str(val(r, "tenDoiTac"))
+    let mstDoiTac = str(val(r, "mstDoiTac"))
+    if (direction === "purchase") {
+      if (!mstDoiTac && !tenDoiTac && lastPurchase && lastPurchase.kyHieu === kyHieu && lastPurchase.soHD === soHDNorm) {
+        mstDoiTac = lastPurchase.mst
+        tenDoiTac = lastPurchase.ten
+      } else if (mstDoiTac || tenDoiTac) {
+        lastPurchase = { kyHieu, soHD: soHDNorm, mst: mstDoiTac, ten: tenDoiTac }
+      }
+    }
+    const invKey = buildInvKey(kyHieu, soHDNorm, mstDoiTac, tenDoiTac)
     if (!invoices.has(invKey)) {
       const ngayLQRaw = val(r, "ngayLQ")
       const inv: InvRef = {
         invKey, kyHieu, soHD: soHDNorm, ngay: toUTCDate(val(r, "ngay")),
-        tenDoiTac: str(val(r, "tenDoiTac")), mstDoiTac: str(val(r, "mstDoiTac")),
+        tenDoiTac, mstDoiTac,
         trangThai: str(val(r, "trangThai")),
         ngayLQ: ngayLQRaw ? toUTCDate(ngayLQRaw) : null,
         kyHieuLQ: str(val(r, "kyHieuLQ")), soHDLQ: str(val(r, "soHDLQ")), thongTinLQ: str(val(r, "thongTinLQ")),
@@ -174,6 +197,8 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
       }
     }
     const inv = invoices.get(invKey)!
+    if (!inv.tenDoiTac && tenDoiTac) inv.tenDoiTac = tenDoiTac
+    if (!inv.mstDoiTac && mstDoiTac) inv.mstDoiTac = mstDoiTac
     if (!inv.trangThai && val(r, "trangThai")) inv.trangThai = str(val(r, "trangThai"))
     if (!inv.thongTinLQ && val(r, "thongTinLQ")) inv.thongTinLQ = str(val(r, "thongTinLQ"))
     const hTH = val(r, "hdTienHang"), hTT = val(r, "hdTienThue"), hPay = val(r, "hdThanhToan")
@@ -185,9 +210,18 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
 
   const findInvoice = (ref: ReturnType<typeof extractRelatedRef>, self: InvRef) => {
     let target: InvRef | null = null
-    if (ref.relKyHieu && ref.relSoHD) target = invoices.get(`${ref.relKyHieu}||${ref.relSoHD}`) ?? null
+    const selfSeller = direction === "purchase" ? sellerIdOf(self.mstDoiTac, self.tenDoiTac) : ""
+    if (ref.relKyHieu && ref.relSoHD) {
+      target = invoices.get(buildInvKey(ref.relKyHieu, ref.relSoHD, self.mstDoiTac, self.tenDoiTac)) ?? null
+    }
     if (!target && ref.relSoHD && byNoLookup.has(ref.relSoHD)) {
-      const cands = byNoLookup.get(ref.relSoHD)!.filter((x) => x.invKey !== self.invKey)
+      const cands = byNoLookup.get(ref.relSoHD)!.filter((x) => {
+        if (x.invKey === self.invKey) return false
+        if (direction === "purchase" && selfSeller) {
+          return sellerIdOf(x.mstDoiTac, x.tenDoiTac) === selfSeller
+        }
+        return true
+      })
       if (cands.length === 1) target = cands[0]
     }
     return target
@@ -286,11 +320,11 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
         ? relInfo.relation === "same" ? "Hóa đơn đã bị thay thế (cùng kỳ)" : "Hóa đơn đã bị thay thế (chưa rõ kỳ)"
         : "Hóa đơn đã bị thay thế"
       detailRows.push({
-        kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenKH: inv.tenDoiTac, mst: inv.mstDoiTac,
+        invKey: inv.invKey, kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenKH: inv.tenDoiTac, mst: inv.mstDoiTac,
         tenHang: "", dvt: "", sl: 0, donGia: 0, tt: 0, tsLabel: "", tax: 0, ghiChu: note,
       })
       reconRows.push({
-        kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenDoiTac: inv.tenDoiTac, trangThai: note,
+        invKey: inv.invKey, kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenDoiTac: inv.tenDoiTac, trangThai: note,
         outTH: 0, hdTH: 0, diffTH: 0, outTax: 0, hdTax: 0, diffTax: 0, outPay: 0, hdPay: 0, diffPay: 0,
       })
       continue
@@ -300,11 +334,11 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
     if (isCancelled) {
       addRaw(inv)
       detailRows.push({
-        kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenKH: inv.tenDoiTac, mst: inv.mstDoiTac,
+        invKey: inv.invKey, kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenKH: inv.tenDoiTac, mst: inv.mstDoiTac,
         tenHang: "", dvt: "", sl: 0, donGia: 0, tt: 0, tsLabel: "", tax: 0, ghiChu: "Hóa đơn đã bị hủy",
       })
       reconRows.push({
-        kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenDoiTac: inv.tenDoiTac, trangThai: "Hóa đơn đã bị hủy",
+        invKey: inv.invKey, kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenDoiTac: inv.tenDoiTac, trangThai: "Hóa đơn đã bị hủy",
         outTH: 0, hdTH: 0, diffTH: 0, outTax: 0, hdTax: 0, diffTax: 0, outPay: 0, hdPay: 0, diffPay: 0,
       })
       continue
@@ -530,7 +564,7 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
         invOutTH += grp.tt
         invOutTax += grp.tax
         const row: DetailRow = {
-          kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenKH: inv.tenDoiTac, mst: inv.mstDoiTac,
+          invKey: inv.invKey, kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenKH: inv.tenDoiTac, mst: inv.mstDoiTac,
           tenHang: "Tiếp khách", dvt: "", sl: "", donGia: "", tt: grp.tt, tsLabel: grp.tsLabel, tax: grp.tax,
           ghiChu: "",
           origPeriod: relInfo.targetPeriodLabel || "Kỳ trước",
@@ -544,7 +578,7 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
         invOutTH += it.tt
         invOutTax += it.tax
         const row: DetailRow = {
-          kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenKH: inv.tenDoiTac, mst: inv.mstDoiTac,
+          invKey: inv.invKey, kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenKH: inv.tenDoiTac, mst: inv.mstDoiTac,
           tenHang: it.tenHang, dvt: it.dvt, sl: it.sl, donGia: it.donGia, tt: it.tt, tsLabel: it.tsLabel, tax: it.tax,
           ghiChu: it.notes.join(" | "),
           origPeriod: relInfo.targetPeriodLabel || "Kỳ trước",
@@ -556,6 +590,7 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
     if (toOrigSheet && direction === "sales") {
       // Bán ra: hóa đơn thay thế khác kỳ vẫn ghi nhận số hóa đơn trên bảng kê kỳ hiện tại nhưng không kê số tiền (0đ) và ghi chú trạng thái
       detailRows.push({
+        invKey: inv.invKey,
         kyHieu: inv.kyHieu,
         soHD: inv.soHD ?? "",
         ngay: inv.ngay,
@@ -581,7 +616,7 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
     sums.hdTH += hTH; sums.hdTax += hTax; sums.hdPay += hPay
 
     const rec: ReconRow = {
-      kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenDoiTac: inv.tenDoiTac, trangThai: statusLabel,
+      invKey: inv.invKey, kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: inv.ngay, tenDoiTac: inv.tenDoiTac, trangThai: statusLabel,
       outTH: invOutTH, hdTH: hTH, diffTH: invOutTH - hTH,
       outTax: invOutTax, hdTax: hTax, diffTax: invOutTax - hTax,
       outPay: invOutTH + invOutTax, hdPay: hPay, diffPay: invOutTH + invOutTax - hPay,

@@ -73,6 +73,7 @@ export interface Adjustment {
 }
 
 export interface DetailRow {
+  invKey?: string
   kyHieu: string
   soHD: string | number
   ngay: Date | string
@@ -90,6 +91,7 @@ export interface DetailRow {
 }
 
 export interface ReconRow {
+  invKey?: string
   kyHieu: string
   soHD: string | number
   ngay: Date | string
