@@ -13,7 +13,7 @@ import type {
   ProductStat,
   RawRows,
 } from "./types"
-import { isValidDate, norm, parseSoHD, roundHalfUp, str, toUTCDate } from "./utils"
+import { isValidDate, norm, parseSoHD, roundArrayToTarget, roundHalfUp, str, toUTCDate } from "./utils"
 
 export const CAT_INFO: Record<string, { name: string; rate: number | null }> = {
   TM: { name: "Thương mại (phân phối, bán lẻ hàng hóa)", rate: 0.01 },
@@ -181,30 +181,26 @@ export function processHkdSales(file: LedgerFile, opts: HkdOptions): HkdResult {
     const ckItems = inv.items.filter((it) => it.maHang.toUpperCase() === "CK")
     const normalItems = inv.items.filter((it) => it.maHang.toUpperCase() !== "CK")
     const totalCK = ckItems.reduce((s, it) => s + it.thanhTien, 0)
-    let allocations = normalItems.map(() => 0)
+    let exactAllocations = normalItems.map(() => 0)
     if (totalCK !== 0 && normalItems.length > 0) {
       const sumTT = normalItems.reduce((s, it) => s + it.thanhTien, 0)
       if (sumTT !== 0) {
-        allocations = normalItems.map((it) => roundHalfUp(totalCK * (it.thanhTien / sumTT)))
-        const rem = totalCK - allocations.reduce((s, a) => s + a, 0)
-        if (rem !== 0) {
-          let maxIdx = 0
-          for (let k = 1; k < normalItems.length; k++) {
-            if (Math.abs(normalItems[k].thanhTien) > Math.abs(normalItems[maxIdx].thanhTien)) maxIdx = k
-          }
-          allocations[maxIdx] += rem
-        }
+        exactAllocations = normalItems.map((it) => totalCK * (it.thanhTien / sumTT))
         adjustments.push({
           invKey: inv.invKey, kyHieu: inv.kyHieu, soHD: inv.soHD, type: "Phân bổ chiết khấu",
-          amount: totalCK, note: `Phân bổ ${totalCK.toLocaleString()}đ CK vào ${normalItems.length} dòng hàng`,
+          amount: roundHalfUp(totalCK), note: `Phân bổ ${roundHalfUp(totalCK).toLocaleString()}đ CK vào ${normalItems.length} dòng hàng`,
         })
       }
     }
 
+    const targetIntTotal = roundHalfUp(inv.rawTotal)
+    const exactTTs = normalItems.map((it, idx) => it.thanhTien + exactAllocations[idx])
+    const { rounded: roundedTTs } = roundArrayToTarget(exactTTs, targetIntTotal)
+
     let invOutTotal = 0
     normalItems.forEach((it, idx) => {
-      const alloc = allocations[idx]
-      const finalTT = roundHalfUp(it.thanhTien + alloc)
+      const alloc = exactAllocations[idx]
+      const finalTT = roundedTTs[idx]
       invOutTotal += finalTT
       const lineNotes = [...notesBase]
       let isFormula = false
@@ -232,9 +228,9 @@ export function processHkdSales(file: LedgerFile, opts: HkdOptions): HkdResult {
         isFormulaDonGia: isFormula, maNganh: cls.maNganh, useLookup: Boolean(it.tenHang), ghiChu: lineNotes.join(" | "),
       })
     })
-    const diff = invOutTotal - inv.rawTotal
+    const diff = invOutTotal - targetIntTotal
     reconRows.push({
-      kyHieu: inv.kyHieu, soHD: inv.soHD, ngay: inv.ngay, tinhChat: inv.tinhChat, rawTotal: inv.rawTotal,
+      kyHieu: inv.kyHieu, soHD: inv.soHD, ngay: inv.ngay, tinhChat: inv.tinhChat, rawTotal: targetIntTotal,
       outTotal: invOutTotal, diff, status: diff === 0 ? "Khớp 100%" : "Lệch",
     })
   }

@@ -511,4 +511,106 @@ describe("bang-ke: soHD kiểu number & gom hóa đơn ăn uống Tiếp khách"
       tax: 64000,
     })
   })
+
+  it("Mua vào Công ty: xử lý CK, Thu hồi, Trả hàng, Giảm giá giống chiết khấu và không đổi dấu nhầm", () => {
+    const purchFile = buildLedgerFile(
+      "mua-vao-giam-tru.xlsx",
+      [
+        ["Ký hiệu", "Số hóa đơn", "Ngày lập", "Tên người bán", "MST người bán", "Tên hàng", "Thành tiền", "Thuế suất", "Tiền thuế", "Tổng tiền chưa thuế", "Tổng tiền thuế", "Tổng tiền thanh toán"],
+        // HĐ 1: Có các dòng CK 5%, Thu hồi vỏ két, Trả hàng -> phải đổi dấu âm để khớp tổng 700.000
+        ["1C26TAA", 101, d(5, 10), "NCC Vật Tư Xây Dựng", "0301000001", "Xi măng bao PCB40", 1000000, "10%", 100000, 700000, 70000, 770000],
+        ["1C26TAA", 101, d(5, 10), "NCC Vật Tư Xây Dựng", "0301000001", "CK 5% thanh toán", 50000, "10%", 5000, 700000, 70000, 770000],
+        ["1C26TAA", 101, d(5, 10), "NCC Vật Tư Xây Dựng", "0301000001", "Thu hồi vỏ bao", 150000, "10%", 15000, 700000, 70000, 770000],
+        ["1C26TAA", 101, d(5, 10), "NCC Vật Tư Xây Dựng", "0301000001", "Trả hàng hỏng", 100000, "10%", 10000, 700000, 70000, 770000],
+        // HĐ 2: Tên hàng chứa "CK" bên trong từ khác (LOCK, BLACK) -> KHÔNG được đổi dấu âm
+        ["1C26TBB", 102, d(6, 10), "NCC Thiết Bị", "0302000002", "Ổ khóa LOCK cửa gỗ", 500000, "10%", 50000, 900000, 90000, 990000],
+        ["1C26TBB", 102, d(6, 10), "NCC Thiết Bị", "0302000002", "Mực in BLACK HP", 400000, "10%", 40000, 900000, 90000, 990000],
+        // HĐ 3: Hóa đơn Dịch vụ thu hồi phế liệu (tổng header dương = 2.000.000) -> KHÔNG được đổi dấu âm
+        ["1C26TCC", 103, d(7, 10), "NCC Môi Trường", "0303000003", "Dịch vụ thu hồi phế liệu", 2000000, "8%", 160000, 2000000, 160000, 2160000],
+        // HĐ 4: Dòng "Thu hồi" nhưng header hóa đơn bằng đúng tổng dương -> KHÔNG đổi dấu âm
+        ["1C26TDD", 104, d(8, 10), "NCC Khác", "0304000004", "Thu hồi công cụ dụng cụ", 300000, "10%", 30000, 300000, 30000, 330000],
+      ],
+      VAT_PURCH_SCHEMA
+    )
+
+    const res = processVatLedger(purchFile, { isCompany: true, direction: "purchase", period })
+
+    // HĐ 1: 1.000.000 - 50.000 - 150.000 - 100.000 = 700.000, khớp 0đ
+    const recon101 = res.reconRows.find((r) => r.soHD === 101)!
+    expect(recon101).toMatchObject({ outTH: 700000, outTax: 70000, diffTH: 0, diffTax: 0, diffPay: 0 })
+    const rows101 = res.detailRows.filter((r) => r.soHD === 101)
+    expect(rows101[1].tt).toBe(-50000)
+    expect(rows101[2].tt).toBe(-150000)
+    expect(rows101[3].tt).toBe(-100000)
+    expect(res.adjustments.filter((a) => a.soHD === 101 && a.type === "Đổi dấu khoản giảm trừ")).toHaveLength(3)
+
+    // HĐ 2: LOCK & BLACK giữ nguyên dương
+    const recon102 = res.reconRows.find((r) => r.soHD === 102)!
+    expect(recon102).toMatchObject({ outTH: 900000, outTax: 90000, diffTH: 0, diffTax: 0 })
+
+    // HĐ 3 & 4: dịch vụ thu hồi / khớp tổng dương -> giữ nguyên dương
+    expect(res.reconRows.find((r) => r.soHD === 103)).toMatchObject({ outTH: 2000000, diffTH: 0 })
+    expect(res.reconRows.find((r) => r.soHD === 104)).toMatchObject({ outTH: 300000, diffTH: 0 })
+  })
+
+  it("Thành tiền có số lẻ thập phân: đối chiếu khớp trước rồi làm tròn nguyên không còn số lẻ (VAT & HKD)", () => {
+    // 1. VAT có 20 dòng 1000.4 (tổng gốc = 20.008 khớp tuyệt đối header 20.008)
+    // Nếu làm tròn từng dòng trước sẽ bị hụt 8đ và báo cảnh báo giả; logic mới khớp trước rồi phân bổ ±1đ theo phần dư
+    const rows20 = Array.from({ length: 20 }, (_, i) => [
+      "1C26TDE", 201, d(9, 10), "NCC Vật Tư", "0305000005", `Vật tư ${i + 1}`, 1000.4, "10%", 100, 20008, 2000, 22008,
+    ])
+    // 2. VAT có cả dòng và header mang số lẻ thập phân (1000.4 + 2000.4 = 3000.8, header = 3000.8)
+    const rowsDecHeader = [
+      ["1C26TDF", 202, d(10, 10), "NCC B", "0306000006", "Hàng X", 1000.4, "10%", 100, 3000.8, 300, 3300.8],
+      ["1C26TDF", 202, d(10, 10), "NCC B", "0306000006", "Hàng Y", 2000.4, "10%", 200, 3000.8, 300, 3300.8],
+    ]
+    // 3. VAT không có cột tổng header (null), các dòng có số lẻ (1000.4 + 2000.4 = 3000.8 -> tổng làm tròn 3001)
+    const rowsNoHeader = [
+      ["1C26TDG", 203, d(11, 10), "NCC C", "0307000007", "Hàng Z1", 1000.4, "10%", 100, null, null, null],
+      ["1C26TDG", 203, d(11, 10), "NCC C", "0307000007", "Hàng Z2", 2000.4, "10%", 200, null, null, null],
+    ]
+    const vatFile = buildLedgerFile(
+      "mua-vao-so-le.xlsx",
+      [
+        ["Ký hiệu", "Số hóa đơn", "Ngày lập", "Tên người bán", "MST người bán", "Tên hàng", "Thành tiền", "Thuế suất", "Tiền thuế", "Tổng tiền chưa thuế", "Tổng tiền thuế", "Tổng tiền thanh toán"],
+        ...rows20,
+        ...rowsDecHeader,
+        ...rowsNoHeader,
+      ],
+      VAT_PURCH_SCHEMA
+    )
+    const rVat = processVatLedger(vatFile, { isCompany: true, direction: "purchase", period })
+    // Toàn bộ cột Thành tiền phải là số nguyên (không có số lẻ thập phân)
+    expect(rVat.detailRows.every((r) => Number.isInteger(r.tt))).toBe(true)
+    expect(rVat.counts.mismatch).toBe(0)
+
+    // HĐ 201: tổng khớp 20.008, mỗi dòng chỉ 1000 hoặc 1001, KHÔNG bắn cảnh báo lệch > 5đ
+    const d201 = rVat.detailRows.filter((r) => r.soHD === 201)
+    expect(d201.reduce((s, r) => s + r.tt, 0)).toBe(20008)
+    expect(d201.every((r) => r.tt === 1000 || r.tt === 1001)).toBe(true)
+    expect(rVat.findings.some((f) => f.soHD === 201 && f.kind === "round-adjust")).toBe(false)
+
+    // HĐ 202: header lẻ 3000.8 -> làm tròn thành 3001, khớp 0đ
+    expect(rVat.reconRows.find((r) => r.soHD === 202)).toMatchObject({ outTH: 3001, hdTH: 3001, diffTH: 0, diffPay: 0 })
+
+    // HĐ 203: không có header -> tổng làm tròn khớp 3001
+    const d203 = rVat.detailRows.filter((r) => r.soHD === 203)
+    expect(d203.reduce((s, r) => s + r.tt, 0)).toBe(3001)
+
+    // 4. HKD bán ra có Thành tiền số lẻ (10000.4 * 3 = 30001.2 -> 30001)
+    const hkdFile = buildLedgerFile(
+      "hkd-so-le.xlsx",
+      [
+        ["Ký hiệu", "Mã hóa đơn", "Số hóa đơn", "Ngày hóa đơn", "Tính chất hóa đơn", "Trạng thái gửi CQT", "Mã số thuế", "Tên khách hàng", "Mã hàng", "Tên hàng", "Đơn vị tính", "Số lượng", "Đơn giá", "Thành tiền"],
+        ["C1", "m10", 10, d(5, 10), "Hóa đơn gốc", "", "", "KH", "BK001", "Bánh A", "cái", 1, 10000.4, 10000.4],
+        ["C1", "m10", 10, d(5, 10), "Hóa đơn gốc", "", "", "KH", "BK002", "Bánh B", "cái", 1, 10000.4, 10000.4],
+        ["C1", "m10", 10, d(5, 10), "Hóa đơn gốc", "", "", "KH", "BK003", "Bánh C", "cái", 1, 10000.4, 10000.4],
+      ],
+      SALES_HKD_SCHEMA
+    )
+    const rHkd = processHkdSales(hkdFile, { masp: EMPTY_MASP, config: DEFAULT_HKD_CONFIG, catOverrides: {} })
+    expect(rHkd.detailRows.every((r) => Number.isInteger(r.thanhTien))).toBe(true)
+    expect(rHkd.reconRows[0]).toMatchObject({ rawTotal: 30001, outTotal: 30001, diff: 0, status: "Khớp 100%" })
+    expect(rHkd.counts.mismatch).toBe(0)
+  })
 })

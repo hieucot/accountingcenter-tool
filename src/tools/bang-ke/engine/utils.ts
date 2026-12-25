@@ -10,6 +10,54 @@ export const norm = (s: unknown) =>
 /** Làm tròn nửa lên, đối xứng với số âm (giống Excel ROUND). */
 export const roundHalfUp = (n: number) => (n >= 0 ? Math.round(n) : -Math.round(Math.abs(n)))
 
+/**
+ * Làm tròn mảng số (có thể có phần thập phân) thành mảng số nguyên sao cho tổng bằng đúng `target`.
+ * Ưu tiên phân bổ chênh lệch ±1đ theo phương pháp phần dư lớn nhất (Largest Remainder) trên các dòng hợp lệ.
+ */
+export function roundArrayToTarget(
+  values: number[],
+  target: number,
+  eligible?: boolean[],
+): { rounded: number[]; deltas: number[] } {
+  const rounded = values.map((v) => roundHalfUp(v))
+  const deltas = values.map(() => 0)
+  let rem = roundHalfUp(target) - rounded.reduce((s, v) => s + v, 0)
+  if (rem === 0 || values.length === 0) return { rounded, deltas }
+
+  const indices: number[] = []
+  for (let i = 0; i < values.length; i++) {
+    if (!eligible || eligible[i]) indices.push(i)
+  }
+  if (indices.length === 0) return { rounded, deltas }
+
+  const dir = rem > 0 ? 1 : -1
+  indices.sort((a, b) => {
+    const scoreA = dir * (values[a] - rounded[a])
+    const scoreB = dir * (values[b] - rounded[b])
+    if (Math.abs(scoreB - scoreA) > 1e-9) return scoreB - scoreA
+    const magDiff = Math.abs(values[b]) - Math.abs(values[a])
+    if (magDiff !== 0) return magDiff
+    return a - b
+  })
+
+  const stepCount = Math.min(Math.abs(rem), indices.length)
+  for (let k = 0; k < stepCount; k++) {
+    const idx = indices[k]
+    rounded[idx] += dir
+    deltas[idx] += dir
+    rem -= dir
+  }
+  if (rem !== 0) {
+    let maxIdx = indices[0]
+    for (const idx of indices) {
+      if (Math.abs(values[idx]) > Math.abs(values[maxIdx])) maxIdx = idx
+    }
+    rounded[maxIdx] += rem
+    deltas[maxIdx] += rem
+  }
+  return { rounded, deltas }
+}
+
 export const fmtMoney = (n: number) => Math.round(n).toLocaleString("en-US")
 
 export const isValidDate = (d: unknown): d is Date => d instanceof Date && !isNaN(d.getTime())

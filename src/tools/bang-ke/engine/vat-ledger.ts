@@ -12,7 +12,7 @@ import type {
   ReconRow,
   VatResult,
 } from "./types"
-import { fmtDateVN, isValidDate, norm, parseSoHD, roundHalfUp, str, toUTCDate } from "./utils"
+import { fmtDateVN, isValidDate, norm, parseSoHD, roundArrayToTarget, roundHalfUp, str, toUTCDate } from "./utils"
 
 const SELLER_DINING_KEYWORDS: Array<{ label: string; pattern: RegExp }> = [
   { label: "nhà hàng", pattern: /nhà hàng|nha hang|restaurant|bistro/i },
@@ -392,7 +392,7 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
       const itemNotes = [...notesInv]
       if (ckLine > 0) itemNotes.push("CK dòng")
       items.push({
-        rawIdx, r, tenHang, dvt, sl: Number(rawSL) || 0, donGia: Number(rawDG) || 0, tt: roundHalfUp(tt),
+        rawIdx, r, tenHang, dvt, sl: Number(rawSL) || 0, donGia: Number(rawDG) || 0, tt,
         tsLabel: tsObj.label, tsRate: tsObj.rate, hasRateCell: rateCell !== null && rateCell !== "",
         tax: roundHalfUp(tax), notes: itemNotes, tinhChatDong: str(val(r, "tinhChatDong")),
       })
@@ -402,16 +402,28 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
       const tc = it.tinhChatDong.toLowerCase()
       return tc.includes("ghi chú") || tc.includes("diễn giải")
     }
-    const isCK = (it: Item) => {
+    const isStrictCK = (it: Item) => {
       if (isNoteRow(it)) return false
       const tc = it.tinhChatDong.toUpperCase()
       const up = it.tenHang.toUpperCase()
       return tc.includes("CHIẾT KHẤU") || up.includes("CHIẾT KHẤU") || up.includes("CKTM")
     }
+    const isExtendedPurchaseDeduction = (it: Item) => {
+      if (!(isCompany && direction === "purchase") || isNoteRow(it) || isStrictCK(it)) return false
+      const text = `${it.tinhChatDong} ${it.tenHang}`.trim()
+      if (!text) return false
+      // Loại trừ các cụm chỉ dịch vụ thu phí (doanh thu/chi phí dương)
+      if (/dịch vụ thu hồi|dich vu thu hoi|phí thu hồi|phi thu hoi|phí trả hàng|phi tra hang/i.test(text)) return false
+      return (
+        /chiet khau|giảm giá|giam gia|thu hồi|thu hoi|trả hàng|tra hang|hàng trả lại|hang tra lai|trả lại|tra lai|hoàn trả|hoan tra/i.test(text) ||
+        /(?:^|[\s,.;:(\/-])ck(?:$|[\s,.;:)\/%-])/i.test(text)
+      )
+    }
+    const isCK = (it: Item) => isStrictCK(it) || isExtendedPurchaseDeduction(it)
 
-    // CKTM dương -> luôn đổi dấu âm (kể cả hóa đơn CKTM độc lập), giữ nguyên dòng ghi chú
+    // 1. CKTM / Chiết khấu rõ ràng -> luôn đổi dấu âm (kể cả HĐ CKTM độc lập), giữ nguyên dòng ghi chú
     for (const it of items) {
-      if (isCK(it) && (it.tt > 0 || it.tax > 0)) {
+      if (isStrictCK(it) && (it.tt > 0 || it.tax > 0)) {
         const oldTT = it.tt
         const oldTax = it.tax
         if (it.tt > 0) it.tt = -it.tt
@@ -423,48 +435,131 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
       }
     }
 
-    // Xác định Tổng tiền hàng mục tiêu (kể cả phí khác <DSLPhi> như OtherCharges khi đã bung thành dòng hàng)
+    // 2. Mua vào Công ty: mở rộng CK / Thu hồi / Trả hàng / Giảm giá / Hoàn trả
+    // Nếu file có hdTienHang/hdTienThue, chỉ đổi dấu âm khi giúp tổng các dòng tiến gần (hoặc khớp) header hóa đơn
+    const extCandidates = items.filter((it) => isExtendedPurchaseDeduction(it) && (it.tt > 0 || it.tax > 0))
+    if (extCandidates.length > 0) {
+      const shouldFlipExt = (() => {
+        if (inv.hdTienHang === null && inv.hdTienThue === null) return true
+        let improved = false
+        if (inv.hdTienHang !== null) {
+          const sumAsIs = items.reduce((s, it) => s + it.tt, 0)
+          const sumFlipped = items.reduce((s, it) => s + (isExtendedPurchaseDeduction(it) && it.tt > 0 ? -it.tt : it.tt), 0)
+          if (Math.abs(sumFlipped - inv.hdTienHang) < Math.abs(sumAsIs - inv.hdTienHang)) {
+            improved = true
+          } else if (sumFlipped !== sumAsIs) {
+            return false
+          }
+        }
+        if (!improved && inv.hdTienThue !== null) {
+          const taxAsIs = items.reduce((s, it) => s + it.tax, 0)
+          const taxFlipped = items.reduce((s, it) => s + (isExtendedPurchaseDeduction(it) && it.tax > 0 ? -it.tax : it.tax), 0)
+          if (Math.abs(taxFlipped - inv.hdTienThue) < Math.abs(taxAsIs - inv.hdTienThue)) {
+            improved = true
+          }
+        }
+        return improved
+      })()
+      if (shouldFlipExt) {
+        for (const it of extCandidates) {
+          const oldTT = it.tt
+          const oldTax = it.tax
+          if (it.tt > 0) it.tt = -it.tt
+          if (it.tax > 0) it.tax = -it.tax
+          adj(inv, "Đổi dấu khoản giảm trừ", it.tt - oldTT, `${it.tenHang}: tiền hàng ${oldTT} → ${it.tt}${oldTax !== it.tax ? `, thuế ${oldTax} → ${it.tax}` : ""}`)
+          it.notes.push("Giảm trừ / CK (đã đổi dấu âm)")
+          if ((m.tienHang ?? -1) >= 0) it.r[m.tienHang] = it.tt
+          if ((m.tienThue ?? -1) >= 0) it.r[m.tienThue] = it.tax
+        }
+      }
+    }
+
+    // Xác định Tổng tiền hàng mục tiêu (kể cả phí khác <DSLPhi> như OtherCharges) trên số gốc TRƯỚC khi làm tròn,
+    // sau đó làm tròn toàn bộ cột Thành tiền thành số nguyên (không còn số lẻ thập phân) và giữ khớp tổng so sánh.
     let effectiveHdTH = inv.hdTienHang
+    const rawAfterCkTH = items.reduce((s, it) => s + it.tt, 0)
     if (inv.hdTienHang !== null) {
-      const afterCkTH = items.reduce((s, it) => s + it.tt, 0)
       if (inv.hdThanhToan !== null) {
         const hdTaxRef = inv.hdTienThue ?? items.reduce((s, it) => s + it.tax, 0)
         const otherFeeDiff = roundHalfUp(inv.hdThanhToan - (inv.hdTienHang + hdTaxRef))
         if (otherFeeDiff !== 0) {
           const withFees = inv.hdTienHang + otherFeeDiff
-          if (Math.abs(withFees - afterCkTH) < Math.abs(inv.hdTienHang - afterCkTH)) {
+          if (Math.abs(withFees - rawAfterCkTH) < Math.abs(inv.hdTienHang - rawAfterCkTH)) {
             effectiveHdTH = withFees
           }
         }
       }
-      const targetTH = effectiveHdTH ?? inv.hdTienHang
-      const remTH = roundHalfUp(targetTH - afterCkTH)
-      const adjustIdxTH = items.reduce(
-        (best, it, k) => (!isNoteRow(it) && (best < 0 || Math.abs(it.tt) > Math.abs(items[best].tt)) ? k : best),
-        -1,
-      )
-      if (remTH !== 0 && Math.abs(remTH) <= 50000 && adjustIdxTH >= 0) {
-        const maxIdx = adjustIdxTH
-        const oldTT = items[maxIdx].tt
-        items[maxIdx].tt += remTH
-        items[maxIdx].notes.push(`Bù làm tròn tiền hàng (${remTH > 0 ? "+" : ""}${remTH}đ)`)
-        adj(inv, "Bù làm tròn tiền hàng", remTH, `${items[maxIdx].tenHang || "Dòng " + (maxIdx + 1)}: ${remTH > 0 ? "+" : ""}${remTH}đ`)
-        if ((m.tienHang ?? -1) >= 0) items[maxIdx].r[m.tienHang] = items[maxIdx].tt
-        if (Math.abs(remTH) > 5) {
-          findings.push({
-            id: `ra:${direction}:${inv.invKey}`, kind: "round-adjust", severity: "warn", needsDecision: false,
-            direction, invKey: inv.invKey, kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: isValidDate(inv.ngay) ? inv.ngay : null,
-            title: `Tự bù tiền hàng (${remTH > 0 ? "+" : ""}${remTH.toLocaleString()}đ) để khớp tổng chưa thuế`,
-            detail: `${items[maxIdx].tenHang || "Dòng " + (maxIdx + 1)}: ${oldTT.toLocaleString()} → ${items[maxIdx].tt.toLocaleString()} (tổng chưa thuế ${targetTH.toLocaleString()}đ)`,
-          })
+      const targetTHRaw = effectiveHdTH ?? inv.hdTienHang
+      const targetTHInt = roundHalfUp(targetTHRaw)
+      const matchedBeforeRound = Math.abs(rawAfterCkTH - targetTHRaw) < 0.5 || roundHalfUp(rawAfterCkTH) === targetTHInt
+
+      if (matchedBeforeRound) {
+        const { rounded, deltas } = roundArrayToTarget(
+          items.map((it) => it.tt),
+          targetTHInt,
+          items.map((it) => !isNoteRow(it)),
+        )
+        items.forEach((it, k) => {
+          const origTT = it.tt
+          it.tt = rounded[k]
+          if ((m.tienHang ?? -1) >= 0 && it.tt !== origTT) it.r[m.tienHang] = it.tt
+          if (deltas[k] !== 0) {
+            it.notes.push(`Bù làm tròn tiền hàng (${deltas[k] > 0 ? "+" : ""}${deltas[k]}đ)`)
+            adj(inv, "Bù làm tròn tiền hàng", deltas[k], `${it.tenHang || "Dòng " + (k + 1)}: ${deltas[k] > 0 ? "+" : ""}${deltas[k]}đ`)
+          }
+        })
+      } else {
+        for (const it of items) {
+          const origTT = it.tt
+          it.tt = roundHalfUp(origTT)
+          if ((m.tienHang ?? -1) >= 0 && it.tt !== origTT) it.r[m.tienHang] = it.tt
+        }
+        const afterRoundTH = items.reduce((s, it) => s + it.tt, 0)
+        const remTH = targetTHInt - afterRoundTH
+        const adjustIdxTH = items.reduce(
+          (best, it, k) => (!isNoteRow(it) && (best < 0 || Math.abs(it.tt) > Math.abs(items[best].tt)) ? k : best),
+          -1,
+        )
+        if (remTH !== 0 && Math.abs(remTH) <= 50000 && adjustIdxTH >= 0) {
+          const maxIdx = adjustIdxTH
+          const oldTT = items[maxIdx].tt
+          items[maxIdx].tt += remTH
+          items[maxIdx].notes.push(`Bù làm tròn tiền hàng (${remTH > 0 ? "+" : ""}${remTH}đ)`)
+          adj(inv, "Bù làm tròn tiền hàng", remTH, `${items[maxIdx].tenHang || "Dòng " + (maxIdx + 1)}: ${remTH > 0 ? "+" : ""}${remTH}đ`)
+          if ((m.tienHang ?? -1) >= 0) items[maxIdx].r[m.tienHang] = items[maxIdx].tt
+          if (Math.abs(remTH) > 5) {
+            findings.push({
+              id: `ra:${direction}:${inv.invKey}`, kind: "round-adjust", severity: "warn", needsDecision: false,
+              direction, invKey: inv.invKey, kyHieu: inv.kyHieu, soHD: inv.soHD ?? "", ngay: isValidDate(inv.ngay) ? inv.ngay : null,
+              title: `Tự bù tiền hàng (${remTH > 0 ? "+" : ""}${remTH.toLocaleString()}đ) để khớp tổng chưa thuế`,
+              detail: `${items[maxIdx].tenHang || "Dòng " + (maxIdx + 1)}: ${oldTT.toLocaleString()} → ${items[maxIdx].tt.toLocaleString()} (tổng chưa thuế ${targetTHInt.toLocaleString()}đ)`,
+            })
+          }
         }
       }
+    } else {
+      const targetTHInt = roundHalfUp(rawAfterCkTH)
+      const { rounded, deltas } = roundArrayToTarget(
+        items.map((it) => it.tt),
+        targetTHInt,
+        items.map((it) => !isNoteRow(it)),
+      )
+      items.forEach((it, k) => {
+        const origTT = it.tt
+        it.tt = rounded[k]
+        if ((m.tienHang ?? -1) >= 0 && it.tt !== origTT) it.r[m.tienHang] = it.tt
+        if (deltas[k] !== 0) {
+          it.notes.push(`Bù làm tròn tiền hàng (${deltas[k] > 0 ? "+" : ""}${deltas[k]}đ)`)
+          adj(inv, "Bù làm tròn tiền hàng", deltas[k], `${it.tenHang || "Dòng " + (k + 1)}: ${deltas[k] > 0 ? "+" : ""}${deltas[k]}đ`)
+        }
+      })
     }
 
     // Thuế CKTM thiếu + bù làm tròn ±5đ (bỏ qua dòng ghi chú)
     if (inv.hdTienThue !== null) {
+      const targetTaxInt = roundHalfUp(inv.hdTienThue)
       let curSumTax = items.reduce((s, it) => s + it.tax, 0)
-      const taxDiff = curSumTax - inv.hdTienThue
+      const taxDiff = curSumTax - targetTaxInt
       if (taxDiff > 1) {
         for (const it of items) {
           if (isCK(it) && it.tt < 0 && it.tax === 0) {
@@ -482,7 +577,7 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
         }
       }
       curSumTax = items.reduce((s, it) => s + it.tax, 0)
-      const remTax = roundHalfUp(inv.hdTienThue - curSumTax)
+      const remTax = targetTaxInt - curSumTax
       const adjustIdxTax = items.reduce(
         (best, it, k) => (!isNoteRow(it) && (best < 0 || Math.abs(it.tax) > Math.abs(items[best].tax)) ? k : best),
         -1,
@@ -610,9 +705,9 @@ export function processVatLedger(file: LedgerFile, opts: VatOptions): VatResult 
     if (toOrigSheet) { sums.origTH += invOutTH; sums.origTax += invOutTax }
     else { sums.outTH += invOutTH; sums.outTax += invOutTax }
 
-    const hTH = effectiveHdTH ?? invOutTH
-    const hTax = inv.hdTienThue ?? invOutTax
-    const hPay = inv.hdThanhToan ?? hTH + hTax
+    const hTH = effectiveHdTH !== null ? roundHalfUp(effectiveHdTH) : invOutTH
+    const hTax = inv.hdTienThue !== null ? roundHalfUp(inv.hdTienThue) : invOutTax
+    const hPay = inv.hdThanhToan !== null ? roundHalfUp(inv.hdThanhToan) : hTH + hTax
     sums.hdTH += hTH; sums.hdTax += hTax; sums.hdPay += hPay
 
     const rec: ReconRow = {
